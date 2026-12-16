@@ -4,7 +4,10 @@ from contextlib import asynccontextmanager
 import logging
 
 from app.core.config import get_settings
+from app.core.database import init_db
 from app.api.routes import router as api_router
+from app.api.auth_routes import router as auth_router
+from app.models.database import Base
 
 settings = get_settings()
 
@@ -21,6 +24,9 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.app_name} v{settings.app_version}")
     logger.info(f"Environment: {settings.environment}")
     logger.info(f"AI Provider: {settings.ai_provider}")
+    # Initialize database
+    init_db()
+    logger.info("Database initialized")
     yield
     logger.info("Shutting down Netrix AI Backend")
 
@@ -45,6 +51,7 @@ app.add_middleware(
 
 # Include API routes
 app.include_router(api_router, prefix="/api")
+app.include_router(auth_router, prefix="/api")
 
 
 @app.get("/")

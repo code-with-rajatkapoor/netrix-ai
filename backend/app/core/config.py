@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     max_paths_returned: int = 10
     ai_request_timeout: int = 30
 
+    # Auth
+    secret_key: str = "change-me-in-production-use-strong-random-key"
+    access_token_expire_minutes: int = 30
+
 
 @lru_cache
 def get_settings() -> Settings:
