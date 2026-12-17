@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Layout } from './components/layout/Layout';
 import OverviewPage from './pages/OverviewPage';
 import NetworkExplorerPage from './pages/NetworkExplorerPage';
+import AttackPathExplorerPage from './pages/AttackPathExplorerPage';
 import AttackPathSimulatorPage from './pages/AttackPathSimulatorPage';
 import RiskAnalyticsPage from './pages/RiskAnalyticsPage';
 import AIIntelligencePage from './pages/AIIntelligencePage';
@@ -60,6 +61,8 @@ function App() {
         return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} />;
       case 'explorer':
         return <NetworkExplorerPage networkId={networkId} network={network} />;
+      case 'attack-path':
+        return <AttackPathExplorerPage networkId={networkId} network={network} />;
       case 'simulator':
         return <AttackPathSimulatorPage networkId={networkId} network={network} />;
       case 'analytics':

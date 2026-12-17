@@ -149,6 +149,42 @@ async def analyze_attack_path(request: AttackPathRequest, network_id: str = "dem
     return response
 
 
+@router.get("/analysis/resilience")
+async def analyze_resilience(network_id: str = "demo"):
+    """Analyze network resilience - bridges, articulation points, components."""
+    if network_id not in networks_db:
+        raise HTTPException(status_code=404, detail="Network not found")
+
+    network = networks_db[network_id]
+    engine = get_graph_engine(network_id)
+    engine.build_graph(network)
+
+    results = engine.analyze_resilience()
+    
+    # Convert node IDs to names for articulation points and SPOFs
+    node_map = {n.id: n.name for n in network.nodes}
+    
+    if "articulation_points" in results:
+        results["articulation_points"] = [
+            {"node_id": nid, "name": node_map.get(nid, nid)} 
+            for nid in results["articulation_points"]
+        ]
+    
+    if "single_points_of_failure" in results:
+        results["single_points_of_failure"] = [
+            {"node_id": spof["node_id"], "name": node_map.get(spof["node_id"], spof["node_id"]), "components_created": spof["components_created"]}
+            for spof in results["single_points_of_failure"]
+        ]
+    
+    if "bridges" in results:
+        results["bridges"] = [
+            {"source_id": u, "target_id": v, "source_name": node_map.get(u, u), "target_name": node_map.get(v, v)}
+            for u, v in results["bridges"]
+        ]
+
+    return results
+
+
 @router.post("/analysis/risk", response_model=RiskScoreResponse)
 async def calculate_risk(request: RiskScoreRequest, network_id: str = "demo"):
     """Calculate risk score for a specific node."""

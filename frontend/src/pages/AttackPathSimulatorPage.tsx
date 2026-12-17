@@ -47,6 +47,10 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
   const [isSimulating, setIsSimulating] = useState(false);
   const [activeTab, setActiveTab] = useState<'analyze' | 'simulate'>('analyze');
 
+  // Simulation target selection state
+  const [simNodeTarget, setSimNodeTarget] = useState<string>('');
+  const [simEdgeTarget, setSimEdgeTarget] = useState<string>('');
+
   const availableNodes = network?.nodes || [];
   const entryOptions = availableNodes.map(n => ({ value: n.id, label: `${n.name} (${n.node_type})` }));
   const targetOptions = availableNodes.map(n => ({ value: n.id, label: `${n.name} (${n.node_type})` }));
@@ -93,6 +97,19 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
   };
 
   const addControl = (controlType: string, nodeId?: string, edgeId?: string) => {
+    // For controls that need a target, require selection first
+    const needsNodeTarget = ['isolate_node', 'reduce_permissions', 'strengthen_config'].includes(controlType);
+    const needsEdgeTarget = ['restrict_connection', 'add_firewall'].includes(controlType);
+    
+    if (needsNodeTarget && !nodeId) {
+      alert(`Please select a node first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}"`);
+      return;
+    }
+    if (needsEdgeTarget && !edgeId) {
+      alert(`Please select an edge first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}"`);
+      return;
+    }
+    
     setSimulationControls(prev => [...prev, { 
       control_type: controlType, 
       target_node_id: nodeId, 
@@ -315,11 +332,47 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
           <div className="p-4 border-b border-border bg-muted/30">
             <h3 className="font-semibold mb-3">Defensive Controls</h3>
             
+            {/* Target Selectors */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+              <div>
+                <label className="block text-sm font-medium mb-1">Target Node (for isolate, reduce perms, strengthen)</label>
+                <select
+                  value={simNodeTarget}
+                  onChange={e => setSimNodeTarget(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+                >
+                  <option value="">Select node...</option>
+                  {availableNodes.map(n => (
+                    <option key={n.id} value={n.id}>{n.name} ({n.node_type})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Target Edge (for restrict, firewall)</label>
+                <select
+                  value={simEdgeTarget}
+                  onChange={e => setSimEdgeTarget(e.target.value)}
+                  className="w-full px-3 py-2 bg-background border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+                >
+                  <option value="">Select edge...</option>
+                  {network?.edges.map(e => (
+                    <option key={e.id} value={e.id}>
+                      {e.source_id.slice(0,8)} → {e.target_id.slice(0,8)} ({e.connection_type})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
               {CONTROL_TYPES.map(control => (
                 <button
                   key={control.value}
-                  onClick={() => addControl(control.value)}
+                  onClick={() => addControl(
+                    control.value,
+                    ['isolate_node', 'reduce_permissions', 'strengthen_config'].includes(control.value) ? simNodeTarget : undefined,
+                    ['restrict_connection', 'add_firewall'].includes(control.value) ? simEdgeTarget : undefined
+                  )}
                   className="p-3 border border-border rounded-lg hover:bg-accent transition-colors text-left"
                 >
                   <div className="font-medium">{control.label}</div>

@@ -398,7 +398,11 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
               <div className="pt-2 border-t border-border">
                 <button 
                   className="w-full py-2 px-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium"
-                  onClick={() => alert('Ask AI about this node - feature coming soon')}
+                  onClick={() => {
+                    // Navigate to AI page with this node context
+                    const url = `/ai?node_id=${selectedNode.id}&node_name=${encodeURIComponent(selectedNode.name)}`;
+                    window.location.href = url;
+                  }}
                 >
                   <Info className="w-4 h-4 mr-2 inline" />
                   Ask AI to Explain

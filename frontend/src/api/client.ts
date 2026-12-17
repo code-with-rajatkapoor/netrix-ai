@@ -43,6 +43,9 @@ export const networkApi = {
   
   calculateRisk: (nodeId: string, customWeights?: Record<string, number>, networkId: string = 'demo') => 
     api.post<RiskScoreResponse>('/analysis/risk', { node_id: nodeId, custom_weights: customWeights }, { params: { network_id: networkId } }),
+
+  getResilience: (networkId: string) => 
+    api.get(`/analysis/resilience`, { params: { network_id: networkId } }),
   
   applySimulationControl: (control: SimulationControl, networkId: string = 'demo') => 
     api.post<Network>('/simulation/apply-control', control, { params: { network_id: networkId } }),

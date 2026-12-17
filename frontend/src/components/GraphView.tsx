@@ -46,7 +46,7 @@ export function GraphView({
   riskColors,
 }: GraphViewProps) {
   return (
-    <div ref={reactFlowWrapper}>
+    <div ref={reactFlowWrapper} className="w-full h-full">
       <ReactFlow
         nodes={filteredNodes}
         edges={edges}

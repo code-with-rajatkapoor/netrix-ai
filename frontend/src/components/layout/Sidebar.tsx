@@ -7,6 +7,7 @@ import {
   Bot, 
   FileText, 
   Settings,
+  Target,
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ interface SidebarProps {
 const navigation = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'explorer', label: 'Network Explorer', icon: GitBranch },
+  { id: 'attack-path', label: 'Attack Path Explorer', icon: Target },
   { id: 'simulator', label: 'Attack Path Simulator', icon: Route },
   { id: 'analytics', label: 'Risk Analytics', icon: BarChart2 },
   { id: 'ai', label: 'AI Intelligence', icon: Bot },

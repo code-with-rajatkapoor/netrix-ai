@@ -33,6 +33,20 @@ export default function AIIntelligencePage({ networkId, network }: AIIntelligenc
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Handle URL query params for node context (e.g., from Network Explorer)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nodeId = params.get('node_id');
+    const nodeName = params.get('node_name');
+    if (nodeId && nodeName) {
+      const question = `Why is ${nodeName} considered a risky node?`;
+      setInput(question);
+      handleSend(question);
+      // Clear URL params
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, []);
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   };

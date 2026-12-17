@@ -90,6 +90,10 @@
   transition: stroke 0.2s ease;
 }
 
+.edge-transition {
+  transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+}
+
 .react-flow__edge.selected .react-flow__edge-path {
   stroke: hsl(var(--primary));
   stroke-width: 2px;
