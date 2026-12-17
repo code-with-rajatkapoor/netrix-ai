@@ -195,3 +195,33 @@ export interface ReportResponse {
   network_id: string;
   generated_at: number;
 }
+
+export type UserRole = 'admin' | 'analyst' | 'viewer';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type AIProviderName = 'mock' | 'gemini' | 'ollama';
+
+export interface AISettings {
+  provider: AIProviderName;
+  gemini_api_key_set: boolean;
+  gemini_model: string;
+  ollama_base_url: string;
+  ollama_model: string;
+}
+
+export interface AISettingsUpdate {
+  provider: AIProviderName;
+  gemini_api_key?: string;
+  gemini_model?: string;
+  ollama_base_url?: string;
+  ollama_model?: string;
+  clear_gemini_api_key?: boolean;
+}

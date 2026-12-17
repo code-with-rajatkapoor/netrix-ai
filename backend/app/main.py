@@ -1,13 +1,15 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
-import logging
 
+from app.api.auth_routes import router as auth_router
+from app.api.routes import public_router as api_public_router
+from app.api.routes import router as api_router
+from app.api.settings_routes import router as settings_router
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.api.routes import router as api_router
-from app.api.auth_routes import router as auth_router
-from app.models.database import Base
 
 settings = get_settings()
 
@@ -50,8 +52,10 @@ app.add_middleware(
 )
 
 # Include API routes
+app.include_router(api_public_router, prefix="/api")
 app.include_router(api_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
+app.include_router(settings_router, prefix="/api")
 
 
 @app.get("/")

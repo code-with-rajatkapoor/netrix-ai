@@ -27,7 +27,7 @@ services:
     container_name: netrix-backend
     environment:
       DATABASE_URL: postgresql://netrix:${POSTGRES_PASSWORD:-netrix_password}@postgres:5432/netrix_ai
-      SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set to a strong random value of at least 32 characters}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ENVIRONMENT: production

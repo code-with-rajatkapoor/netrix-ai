@@ -1,6 +1,7 @@
 import React from 'react';
-import { Sun, Moon, Loader2, WifiOff, Wifi, AlertTriangle, CheckCircle } from 'lucide-react';
+import { Sun, Moon, Loader2, LogOut, User as UserIcon } from 'lucide-react';
 import { cn } from '../../utils/helpers';
+import type { AuthUser } from '../../types';
 
 interface HeaderProps {
   networkName?: string;
@@ -8,14 +9,18 @@ interface HeaderProps {
   connectionStatus: 'connected' | 'connecting' | 'disconnected';
   onThemeToggle: () => void;
   isDark: boolean;
+  user?: AuthUser | null;
+  onLogout?: () => void;
 }
 
-export function Header({ 
-  networkName, 
-  isLoading, 
-  connectionStatus, 
-  onThemeToggle, 
-  isDark 
+export function Header({
+  networkName,
+  isLoading,
+  connectionStatus,
+  onThemeToggle,
+  isDark,
+  user,
+  onLogout,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-20 h-16 bg-card/80 backdrop-blur-sm border-b border-border">
@@ -49,6 +54,29 @@ export function Header({
           >
             {isDark ? <Sun size={20} /> : <Moon size={20} />}
           </button>
+
+          {/* User Info & Logout */}
+          {user && (
+            <div className="flex items-center gap-2 pl-2 border-l border-border">
+              <div className="hidden md:flex items-center gap-2 text-sm">
+                <UserIcon className="w-4 h-4 text-muted-foreground" />
+                <div className="leading-tight">
+                  <p className="font-medium truncate max-w-[150px]">{user.full_name || user.email}</p>
+                  <p className="text-xs text-muted-foreground capitalize">{user.role}</p>
+                </div>
+              </div>
+              {onLogout && (
+                <button
+                  onClick={onLogout}
+                  className="p-2 rounded-lg hover:bg-accent transition-colors flex items-center gap-1.5 text-sm"
+                  aria-label="Sign out"
+                  title="Sign out"
+                >
+                  <LogOut size={18} />
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Loading Indicator */}
           {isLoading && (

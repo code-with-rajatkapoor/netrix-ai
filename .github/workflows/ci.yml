@@ -58,17 +58,12 @@ jobs:
           SECRET_KEY: test-secret-key-for-ci
           AI_PROVIDER: mock
         run: |
-          python -m pytest tests/ -v --tb=short 2>/dev/null || echo "No tests found, skipping"
-
-      - name: Type check
-        working-directory: ./backend
-        run: |
-          python -m mypy app/ --ignore-missing-imports 2>/dev/null || echo "MyPy not configured, skipping"
+          python -m pytest tests/ -v --tb=short
 
       - name: Lint
         working-directory: ./backend
         run: |
-          python -m ruff check app/ 2>/dev/null || echo "Ruff not configured, skipping"
+          python -m ruff check app/ tests/
 
   # Frontend Tests
   frontend-test:
@@ -90,11 +85,11 @@ jobs:
 
       - name: Type check
         working-directory: ./frontend
-        run: npm run typecheck 2>/dev/null || echo "TypeScript check not configured, skipping"
+        run: npm run typecheck
 
       - name: Lint
         working-directory: ./frontend
-        run: npm run lint 2>/dev/null || echo "ESLint not configured, skipping"
+        run: npm run lint
 
       - name: Build
         working-directory: ./frontend

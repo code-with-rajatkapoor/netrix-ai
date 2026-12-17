@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Layout } from './components/layout/Layout';
+import LoginPage from './pages/LoginPage';
 import OverviewPage from './pages/OverviewPage';
 import NetworkExplorerPage from './pages/NetworkExplorerPage';
 import AttackPathExplorerPage from './pages/AttackPathExplorerPage';
@@ -8,22 +9,59 @@ import RiskAnalyticsPage from './pages/RiskAnalyticsPage';
 import AIIntelligencePage from './pages/AIIntelligencePage';
 import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
-import { networkApi } from './api/client';
-import type { Network } from './types';
+import { AUTH_TOKEN_KEY, authApi, networkApi } from './api/client';
+import type { AuthUser, Network } from './types';
 
 function App() {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(AUTH_TOKEN_KEY));
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(localStorage.getItem(AUTH_TOKEN_KEY)));
   const [activeTab, setActiveTab] = useState<string>('overview');
   const [network, setNetwork] = useState<Network | null>(null);
   const [networkId, setNetworkId] = useState<string>('demo');
   const [isLoading, setIsLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connected' | 'connecting' | 'disconnected'>('connecting');
 
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setNetwork(null);
+    setNetworkId('demo');
+    setActiveTab('overview');
+    setConnectionStatus('disconnected');
+  }, []);
+
+  // Validate the stored token and load the current user.
+  useEffect(() => {
+    if (!token) {
+      setUser(null);
+      setAuthLoading(false);
+      return;
+    }
+    let active = true;
+    setAuthLoading(true);
+    authApi.me()
+      .then((response) => {
+        if (active) setUser(response.data);
+      })
+      .catch(() => {
+        if (active) handleLogout();
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, handleLogout]);
+
   const loadNetwork = useCallback(async () => {
-    if (network) return;
-    
+    if (!token || network) return;
+
     setIsLoading(true);
     setConnectionStatus('connecting');
-    
+
     try {
       const response = await networkApi.loadDemo();
       setNetwork(response.data);
@@ -35,15 +73,18 @@ function App() {
     } finally {
       setIsLoading(false);
     }
-  }, [network]);
+  }, [token, network]);
 
-  // Load network on mount
+  // Load network after login.
   useEffect(() => {
-    loadNetwork();
-  }, [loadNetwork]);
+    if (user) {
+      loadNetwork();
+    }
+  }, [user, loadNetwork]);
 
-  // Check connection status periodically
+  // Check connection status periodically.
   useEffect(() => {
+    if (!token) return;
     const interval = setInterval(async () => {
       try {
         await networkApi.getHealth();
@@ -53,7 +94,28 @@ function App() {
       }
     }, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [token]);
+
+  if (!token) {
+    return (
+      <LoginPage
+        onAuthenticated={(newToken) => {
+          setToken(newToken);
+        }}
+      />
+    );
+  }
+
+  if (authLoading && !user) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-10 w-10 animate-spin border-2 border-primary border-t-transparent rounded-full" />
+          <p className="text-sm text-muted-foreground">Signing in...</p>
+        </div>
+      </div>
+    );
+  }
 
   const renderPage = () => {
     switch (activeTab) {
@@ -85,6 +147,8 @@ function App() {
       networkName={network?.name}
       isLoading={isLoading}
       connectionStatus={connectionStatus}
+      user={user}
+      onLogout={handleLogout}
     >
       {renderPage()}
     </Layout>

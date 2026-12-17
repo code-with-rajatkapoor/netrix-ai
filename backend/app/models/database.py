@@ -1,13 +1,24 @@
-from datetime import datetime
-from typing import Optional, List
-from sqlalchemy import (
-    Column, String, Integer, Float, Boolean, DateTime, 
-    ForeignKey, Text, JSON, Enum as SQLEnum, Index, UniqueConstraint, TypeDecorator, CHAR
-)
-from sqlalchemy.orm import relationship, declarative_base
-from sqlalchemy.dialects.postgresql import UUID as PG_UUID
-import uuid
 import enum
+import uuid
+from datetime import datetime
+
+from sqlalchemy import (
+    CHAR,
+    JSON,
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    TypeDecorator,
+)
+from sqlalchemy import Enum as SQLEnum
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import declarative_base, relationship
 
 Base = declarative_base()
 
@@ -89,7 +100,7 @@ class ConnectionType(str, enum.Enum):
 
 class User(Base):
     __tablename__ = "users"
-    
+
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     email = Column(String(255), unique=True, nullable=False, index=True)
     hashed_password = Column(String(255), nullable=False)
@@ -99,16 +110,16 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
-    
+
     networks = relationship("Network", back_populates="owner", cascade="all, delete-orphan")
-    
+
     def __repr__(self):
         return f"<User(id={self.id}, email={self.email}, role={self.role})>"
 
 
 class Network(Base):
     __tablename__ = "networks"
-    
+
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     name = Column(String(255), nullable=False)
     description = Column(Text)
@@ -121,26 +132,26 @@ class Network(Base):
     overall_risk_score = Column(Float, default=0.0)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     owner = relationship("User", back_populates="networks")
     nodes = relationship("Node", back_populates="network", cascade="all, delete-orphan")
     edges = relationship("Edge", back_populates="network", cascade="all, delete-orphan")
     simulations = relationship("Simulation", back_populates="network", cascade="all, delete-orphan")
-    
+
     __table_args__ = (
         Index("ix_networks_owner_id", "owner_id"),
         Index("ix_networks_created_at", "created_at"),
     )
-    
+
     def __repr__(self):
         return f"<Network(id={self.id}, name={self.name}, assets={self.total_assets})>"
 
 
 class Node(Base):
     __tablename__ = "nodes"
-    
+
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
-    network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False, index=True)
+    network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False)
     name = Column(String(255), nullable=False)
     node_type = Column(SQLEnum(NodeType), nullable=False)
     ip_address = Column(String(45), nullable=True)
@@ -156,25 +167,25 @@ class Node(Base):
     node_metadata = Column(JSON, default=dict)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     network = relationship("Network", back_populates="nodes")
     source_edges = relationship("Edge", foreign_keys="Edge.source_id", back_populates="source_node", cascade="all, delete-orphan")
     target_edges = relationship("Edge", foreign_keys="Edge.target_id", back_populates="target_node", cascade="all, delete-orphan")
-    
+
     __table_args__ = (
         Index("ix_nodes_network_id", "network_id"),
         Index("ix_nodes_risk_category", "risk_category"),
     )
-    
+
     def __repr__(self):
         return f"<Node(id={self.id}, name={self.name}, type={self.node_type})>"
 
 
 class Edge(Base):
     __tablename__ = "edges"
-    
+
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
-    network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False, index=True)
+    network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False)
     source_id = Column(GUID(), ForeignKey("nodes.id", ondelete="CASCADE"), nullable=False)
     target_id = Column(GUID(), ForeignKey("nodes.id", ondelete="CASCADE"), nullable=False)
     connection_type = Column(SQLEnum(ConnectionType), default=ConnectionType.NETWORK)
@@ -184,23 +195,23 @@ class Edge(Base):
     edge_metadata = Column(JSON, default=dict)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-    
+
     network = relationship("Network", back_populates="edges")
     source_node = relationship("Node", foreign_keys=[source_id], back_populates="source_edges")
     target_node = relationship("Node", foreign_keys=[target_id], back_populates="target_edges")
-    
+
     __table_args__ = (
         Index("ix_edges_network_id", "network_id"),
         Index("ix_edges_source_target", "source_id", "target_id"),
     )
-    
+
     def __repr__(self):
         return f"<Edge(id={self.id}, {self.source_id}->{self.target_id})>"
 
 
 class Simulation(Base):
     __tablename__ = "simulations"
-    
+
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False, index=True)
     name = Column(String(255))
@@ -211,8 +222,19 @@ class Simulation(Base):
     after_metrics = Column(JSON, default=dict)
     improvement = Column(JSON, default=dict)
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
     network = relationship("Network", back_populates="simulations")
-    
+
     def __repr__(self):
         return f"<Simulation(id={self.id}, network_id={self.network_id})>"
+
+
+class AppSetting(Base):
+    __tablename__ = "app_settings"
+
+    key = Column(String(100), primary_key=True)
+    value = Column(JSON, nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    def __repr__(self):
+        return f"<AppSetting(key={self.key})>"

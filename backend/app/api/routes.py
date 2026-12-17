@@ -1,7 +1,10 @@
 from fastapi import APIRouter, HTTPException, Depends, status
-from typing import Dict, List, Optional, Any
+from typing import Optional
 import logging
 import time
+import uuid
+
+from sqlalchemy.orm import Session
 
 from app.models.network import (
     Network, NetworkCreate, Node, NodeCreate, Edge, EdgeCreate,
@@ -11,174 +14,163 @@ from app.models.network import (
     AIExplainRequest, AIExplainResponse,
     DashboardStats,
 )
-from app.services.graph_engine import GraphEngine, create_demo_network
+from app.services.graph_engine import GraphEngine
 from app.services.ai_engine import get_ai_provider
+from app.services.network_store import (
+    ensure_demo_network,
+    resolve_network,
+    save_network,
+    delete_network_row,
+)
+from app.services.settings_store import get_ai_config
 from app.core.config import get_settings
+from app.core.auth import get_current_user
+from app.core.database import get_db
+from app.models.database import Network as NetworkORM, User
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-router = APIRouter()
-
-# In-memory storage for hackathon demo
-networks_db: Dict[str, Network] = {}
-graph_engines: Dict[str, GraphEngine] = {}
+public_router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 def get_graph_engine(network_id: str) -> GraphEngine:
-    """Get or create graph engine for a network."""
-    if network_id not in graph_engines:
-        graph_engines[network_id] = GraphEngine(
-            max_nodes=settings.max_nodes,
-            max_edges=settings.max_edges,
-        )
-    return graph_engines[network_id]
+    """Create a graph engine for a network."""
+    return GraphEngine(
+        max_nodes=settings.max_nodes,
+        max_edges=settings.max_edges,
+    )
 
 
-@router.get("/health")
-async def health_check():
+def _load_network(db: Session, network_id: Optional[str]) -> Network:
+    network = resolve_network(db, network_id)
+    if network is None:
+        raise HTTPException(status_code=404, detail="Network not found")
+    return network
+
+
+@public_router.get("/health")
+async def health_check(db: Session = Depends(get_db)):
     return {
         "status": "healthy",
         "service": "Netrix AI Backend",
         "version": settings.app_version,
-        "networks_loaded": len(networks_db),
+        "networks_loaded": db.query(NetworkORM).count(),
     }
 
 
 @router.get("/dashboard", response_model=DashboardStats)
-async def get_dashboard(network_id: Optional[str] = None):
+async def get_dashboard(network_id: Optional[str] = None, db: Session = Depends(get_db)):
     """Get dashboard statistics for a network."""
-    if not network_id:
-        # Return demo network stats
-        if "demo" not in networks_db:
-            networks_db["demo"] = create_demo_network()
-        network_id = "demo"
-
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
     centrality = engine.calculate_centrality()
     network_with_risk = engine.update_all_risk_scores(network, centrality)
-    networks_db[network_id] = network_with_risk
+    network_with_risk = engine.update_node_centrality(network_with_risk, centrality)
+    save_network(db, network_with_risk)
 
     stats = engine.calculate_dashboard_stats(network_with_risk, centrality)
     return stats
 
 
 @router.get("/network")
-async def get_network(network_id: Optional[str] = None):
+async def get_network(network_id: Optional[str] = None, db: Session = Depends(get_db)):
     """Get full network data."""
-    if not network_id:
-        network_id = "demo"
-
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    return network
+    return _load_network(db, network_id)
 
 
 @router.post("/network/load-demo", response_model=Network)
-async def load_demo_network():
-    """Load the synthetic demo network."""
-    network = create_demo_network()
-    networks_db[network.id] = network
-    networks_db["demo"] = network  # Also store with "demo" key for convenience
+async def load_demo_network(db: Session = Depends(get_db)):
+    """Load the stable synthetic demo network."""
+    network = ensure_demo_network(db)
 
-    # Pre-calculate
     engine = get_graph_engine(network.id)
     engine.build_graph(network)
     centrality = engine.calculate_centrality()
     network_with_risk = engine.update_all_risk_scores(network, centrality)
-    networks_db[network.id] = network_with_risk
-    networks_db["demo"] = network_with_risk
-
+    network_with_risk = engine.update_node_centrality(network_with_risk, centrality)
+    save_network(db, network_with_risk)
     return network_with_risk
 
 
 @router.get("/network/{network_id}/metrics", response_model=CentralityMetrics)
-async def get_network_metrics(network_id: str):
+async def get_network_metrics(network_id: str, db: Session = Depends(get_db)):
     """Get centrality metrics for a network."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
-    centrality = engine.calculate_centrality()
-    return centrality
+    return engine.calculate_centrality()
 
 
 @router.post("/analysis/centrality", response_model=CentralityMetrics)
-async def calculate_centrality(network_id: str):
+async def calculate_centrality(network_id: str, db: Session = Depends(get_db)):
     """Calculate and return centrality metrics."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
     centrality = engine.calculate_centrality()
 
-    # Update network with centrality
     updated_network = engine.update_node_centrality(network, centrality)
-    networks_db[network_id] = updated_network
+    save_network(db, updated_network)
 
     return centrality
 
 
 @router.post("/analysis/attack-path", response_model=AttackPathResponse)
-async def analyze_attack_path(request: AttackPathRequest, network_id: str = "demo"):
+async def analyze_attack_path(
+    request: AttackPathRequest,
+    network_id: str = "demo",
+    db: Session = Depends(get_db),
+):
     """Analyze potential attack paths between nodes."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
 
-    # Ensure risk scores are calculated
     centrality = engine.calculate_centrality()
     network_with_risk = engine.update_all_risk_scores(network, centrality)
-    networks_db[network_id] = network_with_risk
+    save_network(db, network_with_risk)
 
-    response = engine.find_attack_paths(request)
-    return response
+    return engine.find_attack_paths(request)
 
 
 @router.get("/analysis/resilience")
-async def analyze_resilience(network_id: str = "demo"):
+async def analyze_resilience(network_id: str = "demo", db: Session = Depends(get_db)):
     """Analyze network resilience - bridges, articulation points, components."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
 
     results = engine.analyze_resilience()
-    
-    # Convert node IDs to names for articulation points and SPOFs
+
     node_map = {n.id: n.name for n in network.nodes}
-    
+
     if "articulation_points" in results:
         results["articulation_points"] = [
-            {"node_id": nid, "name": node_map.get(nid, nid)} 
+            {"node_id": nid, "name": node_map.get(nid, nid)}
             for nid in results["articulation_points"]
         ]
-    
+
     if "single_points_of_failure" in results:
         results["single_points_of_failure"] = [
-            {"node_id": spof["node_id"], "name": node_map.get(spof["node_id"], spof["node_id"]), "components_created": spof["components_created"]}
+            {
+                "node_id": spof["node_id"],
+                "name": node_map.get(spof["node_id"], spof["node_id"]),
+                "components_created": spof["components_created"],
+            }
             for spof in results["single_points_of_failure"]
         ]
-    
+
     if "bridges" in results:
         results["bridges"] = [
-            {"source_id": u, "target_id": v, "source_name": node_map.get(u, u), "target_name": node_map.get(v, v)}
+            {
+                "source_id": u,
+                "target_id": v,
+                "source_name": node_map.get(u, u),
+                "target_name": node_map.get(v, v),
+            }
             for u, v in results["bridges"]
         ]
 
@@ -186,18 +178,18 @@ async def analyze_resilience(network_id: str = "demo"):
 
 
 @router.post("/analysis/risk", response_model=RiskScoreResponse)
-async def calculate_risk(request: RiskScoreRequest, network_id: str = "demo"):
+async def calculate_risk(
+    request: RiskScoreRequest,
+    network_id: str = "demo",
+    db: Session = Depends(get_db),
+):
     """Calculate risk score for a specific node."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
 
     centrality = engine.calculate_centrality()
 
-    # Find the node
     node = next((n for n in network.nodes if n.id == request.node_id), None)
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
@@ -206,7 +198,6 @@ async def calculate_risk(request: RiskScoreRequest, network_id: str = "demo"):
         node, centrality, request.custom_weights
     )
 
-    # Generate explanation
     explanation = (
         f"Risk Score: {risk_score:.1f}/100 ({risk_category.value.upper()})\n\n"
         f"Components:\n"
@@ -232,105 +223,118 @@ async def calculate_risk(request: RiskScoreRequest, network_id: str = "demo"):
 
 @router.post("/simulation/apply-control", response_model=Network)
 async def apply_simulation_control(
-    control: SimulationControl, network_id: str = "demo"
+    control: SimulationControl,
+    network_id: str = "demo",
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Apply a simulated defensive control."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    """Apply a simulated defensive control and store the result as a new version."""
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
 
     modified_network = engine.simulate_control(network, control)
 
-    # Recalculate metrics for modified network
     engine.build_graph(modified_network)
     centrality = engine.calculate_centrality()
     modified_with_risk = engine.update_all_risk_scores(modified_network, centrality)
+    modified_with_risk = engine.update_node_centrality(modified_with_risk, centrality)
 
-    # Store as new network version
-    new_id = f"{network_id}_sim_{int(time.time())}"
-    networks_db[new_id] = modified_with_risk
+    # Create a new independent version with fresh node/edge ids.
+    version = modified_with_risk.model_copy(deep=True)
+    id_map = {n.id: str(uuid.uuid4()) for n in version.nodes}
+    for node in version.nodes:
+        node.id = id_map[node.id]
+        node.connected_node_ids = [
+            id_map.get(cid, cid) for cid in node.connected_node_ids
+        ]
+    for edge in version.edges:
+        edge.id = str(uuid.uuid4())
+        edge.source_id = id_map.get(edge.source_id, edge.source_id)
+        edge.target_id = id_map.get(edge.target_id, edge.target_id)
 
-    return modified_with_risk
+    version.id = str(uuid.uuid4())
+    version.name = f"{version.name} (Simulated)"
+    version.is_demo = False
+    version.created_at = time.time()
+    version.updated_at = time.time()
+
+    save_network(db, version, owner_id=str(current_user.id))
+    return version
 
 
 @router.post("/simulation/compare", response_model=SimulationCompareResponse)
-async def compare_simulation(request: SimulationCompareRequest):
+async def compare_simulation(
+    request: SimulationCompareRequest,
+    db: Session = Depends(get_db),
+):
     """Compare original network with simulated controls applied."""
-    if request.original_network_id not in networks_db:
+    original = resolve_network(db, request.original_network_id)
+    if original is None:
         raise HTTPException(status_code=404, detail="Original network not found")
 
-    original = networks_db[request.original_network_id]
-    engine = get_graph_engine(request.original_network_id)
+    engine = get_graph_engine(original.id)
     engine.build_graph(original)
 
-    # Apply controls sequentially
     modified = original
     for control in request.controls:
         modified = engine.simulate_control(modified, control)
 
-    # Compare
-    comparison = engine.compare_networks(original, modified)
-    return comparison
+    return engine.compare_networks(original, modified)
 
 
 @router.post("/ai/explain", response_model=AIExplainResponse)
-async def ai_explain(request: AIExplainRequest):
+async def ai_explain(request: AIExplainRequest, db: Session = Depends(get_db)):
     """Get AI explanation for analysis results."""
-    provider = get_ai_provider()
+    provider = get_ai_provider(get_ai_config(db))
 
-    # Enrich context with network data if network_id provided
-    if request.network_id and request.network_id in networks_db:
-        network = networks_db[request.network_id]
-        engine = get_graph_engine(request.network_id)
-        engine.build_graph(network)
-        centrality = engine.calculate_centrality()
-        network_with_risk = engine.update_all_risk_scores(network, centrality)
+    if request.network_id:
+        network = resolve_network(db, request.network_id)
+        if network is not None:
+            engine = get_graph_engine(network.id)
+            engine.build_graph(network)
+            centrality = engine.calculate_centrality()
+            network_with_risk = engine.update_all_risk_scores(network, centrality)
 
-        # Add network context
-        enriched_context = dict(request.context)
-        enriched_context.update({
-            "network_name": network.name,
-            "total_nodes": len(network.nodes),
-            "total_edges": len(network.edges),
-            "nodes_summary": [
-                {
-                    "id": n.id,
-                    "name": n.name,
-                    "type": n.node_type.value,
-                    "risk_score": n.risk_score,
-                    "risk_category": n.risk_category.value,
-                    "degree_centrality": centrality.degree_centrality.get(n.id, 0),
-                    "betweenness_centrality": centrality.betweenness_centrality.get(n.id, 0),
-                    "closeness_centrality": centrality.closeness_centrality.get(n.id, 0),
-                    "vulnerability_severity": n.vulnerability_severity,
-                    "criticality": n.criticality,
-                    "connections": len(n.connected_node_ids),
-                }
-                for n in network_with_risk.nodes
-            ],
-        })
-        request.context = enriched_context
+            enriched_context = dict(request.context)
+            enriched_context.update({
+                "network_name": network.name,
+                "total_nodes": len(network.nodes),
+                "total_edges": len(network.edges),
+                "nodes_summary": [
+                    {
+                        "id": n.id,
+                        "name": n.name,
+                        "type": n.node_type.value,
+                        "risk_score": n.risk_score,
+                        "risk_category": n.risk_category.value,
+                        "degree_centrality": centrality.degree_centrality.get(n.id, 0),
+                        "betweenness_centrality": centrality.betweenness_centrality.get(n.id, 0),
+                        "closeness_centrality": centrality.closeness_centrality.get(n.id, 0),
+                        "vulnerability_severity": n.vulnerability_severity,
+                        "criticality": n.criticality,
+                        "connections": len(n.connected_node_ids),
+                    }
+                    for n in network_with_risk.nodes
+                ],
+            })
+            request.context = enriched_context
 
     response = await provider.explain(request)
     return response
 
 
 @router.post("/reports/generate")
-async def generate_report(network_id: str = "demo"):
+async def generate_report(network_id: str = "demo", db: Session = Depends(get_db)):
     """Generate a professional security assessment report."""
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-
-    network = networks_db[network_id]
-    engine = get_graph_engine(network_id)
+    network = _load_network(db, network_id)
+    engine = get_graph_engine(network.id)
     engine.build_graph(network)
     centrality = engine.calculate_centrality()
     network_with_risk = engine.update_all_risk_scores(network, centrality)
+    network_with_risk = engine.update_node_centrality(network_with_risk, centrality)
+    save_network(db, network_with_risk)
 
-    # Prepare analysis data
     critical_nodes = [n for n in network_with_risk.nodes if n.risk_category.value == "critical"]
     high_nodes = [n for n in network_with_risk.nodes if n.risk_category.value == "high"]
 
@@ -351,7 +355,7 @@ async def generate_report(network_id: str = "demo"):
         ],
     }
 
-    provider = get_ai_provider()
+    provider = get_ai_provider(get_ai_config(db))
     report = await provider.generate_report(network, analysis)
 
     return {"report": report, "network_id": network_id, "generated_at": time.time()}
@@ -359,24 +363,40 @@ async def generate_report(network_id: str = "demo"):
 
 # Network CRUD
 @router.post("/network", response_model=Network, status_code=status.HTTP_201_CREATED)
-async def create_network(network: NetworkCreate):
-    new_network = Network(**network.model_dump())
-    networks_db[new_network.id] = new_network
+async def create_network(
+    network: NetworkCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    nodes = [
+        n if isinstance(n, Node) else Node(**n.model_dump())
+        for n in network.nodes
+    ]
+    edges = [
+        e if isinstance(e, Edge) else Edge(**e.model_dump())
+        for e in network.edges
+    ]
+    now = time.time()
+    new_network = Network(
+        id=str(uuid.uuid4()),
+        name=network.name,
+        description=network.description,
+        nodes=nodes,
+        edges=edges,
+        created_at=now,
+        updated_at=now,
+    )
+    save_network(db, new_network, owner_id=str(current_user.id))
     return new_network
 
 
 @router.get("/network/{network_id}", response_model=Network)
-async def get_network_by_id(network_id: str):
-    if network_id not in networks_db:
-        raise HTTPException(status_code=404, detail="Network not found")
-    return networks_db[network_id]
+async def get_network_by_id(network_id: str, db: Session = Depends(get_db)):
+    return _load_network(db, network_id)
 
 
 @router.delete("/network/{network_id}")
-async def delete_network(network_id: str):
-    if network_id not in networks_db:
+async def delete_network(network_id: str, db: Session = Depends(get_db)):
+    if not delete_network_row(db, network_id):
         raise HTTPException(status_code=404, detail="Network not found")
-    del networks_db[network_id]
-    if network_id in graph_engines:
-        del graph_engines[network_id]
     return {"message": "Network deleted"}

@@ -1,111 +1,342 @@
+import os
+
 import pytest
-from fastapi.testclient import TestClient
-from app.main import app
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
-client = TestClient(app)
+from app.core.config import Settings, get_settings
+from app.models.database import AppSetting, Network as NetworkORM, Node as NodeORM
+from app.services.ai_engine import GeminiAIProvider, MockAIProvider, OllamaAIProvider, get_ai_provider
+from app.services.settings_store import get_ai_config
+from tests.conftest import create_admin_and_login, register_and_login
 
 
-def test_health():
+def auth_headers(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_health_is_public(client):
     response = client.get("/api/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "healthy"
     assert data["service"] == "Netrix AI Backend"
+    assert "networks_loaded" in data
 
 
-def test_auth_create_admin():
-    response = client.post("/api/auth/create-admin", json={
-        "email": "test@admin.com",
-        "password": "admin123",
-        "full_name": "Test Admin"
-    })
-    # Might fail if admin already exists, which is fine
-    assert response.status_code in [201, 403]
+PROTECTED_ENDPOINTS = [
+    ("get", "/api/dashboard", {}),
+    ("get", "/api/network", {}),
+    ("post", "/api/network/load-demo", {}),
+    ("post", "/api/analysis/centrality", {}),
+    ("post", "/api/analysis/attack-path", {"json": {"entry_node_id": "a", "target_node_id": "b"}}),
+    ("get", "/api/analysis/resilience", {}),
+    ("post", "/api/analysis/risk", {"json": {"node_id": "a"}}),
+    ("post", "/api/simulation/apply-control", {"json": {"control_type": "isolate_node"}}),
+    ("post", "/api/simulation/compare", {"json": {"original_network_id": "demo", "controls": []}}),
+    ("post", "/api/ai/explain", {"json": {"query": "hello"}}),
+    ("post", "/api/reports/generate", {}),
+    ("get", "/api/settings/ai", {}),
+    ("put", "/api/settings/ai", {"json": {"provider": "mock"}}),
+]
 
 
-def test_auth_login():
-    # First create admin if not exists
-    client.post("/api/auth/create-admin", json={
-        "email": "test@admin.com",
-        "password": "admin123",
-        "full_name": "Test Admin"
-    })
-    
-    response = client.post("/api/auth/login", data={
-        "username": "test@admin.com",
-        "password": "admin123"
-    })
+@pytest.mark.parametrize("method,path,kwargs", PROTECTED_ENDPOINTS)
+def test_protected_routes_require_token(client, method, path, kwargs):
+    response = getattr(client, method)(path, **kwargs)
+    assert response.status_code == 401, f"{method.upper()} {path} returned {response.status_code}"
+
+
+def test_invalid_token_is_rejected(client):
+    response = client.get("/api/dashboard", headers=auth_headers("not-a-token"))
+    assert response.status_code == 401
+
+
+def test_register_forces_viewer_role(client):
+    token, body = register_and_login(client, role="admin")
+    assert body["role"] == "viewer"
+
+    me = client.get("/api/auth/me", headers=auth_headers(token))
+    assert me.status_code == 200
+    assert me.json()["role"] == "viewer"
+
+
+def test_create_admin_and_me(client):
+    token = create_admin_and_login(client)
+    response = client.get("/api/auth/me", headers=auth_headers(token))
     assert response.status_code == 200
     data = response.json()
-    assert "access_token" in data
-    assert data["token_type"] == "bearer"
-    return data["access_token"]
-
-
-def test_auth_me():
-    token = test_auth_login()
-    response = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 200
-    data = response.json()
-    assert data["email"] == "test@admin.com"
+    assert data["email"] == "admin@example.com"
     assert data["role"] == "admin"
 
-
-def test_dashboard():
-    token = test_auth_login()
-    response = client.get("/api/dashboard", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 200
-    data = response.json()
-    assert "total_assets" in data
-    assert "overall_risk_score" in data
+    second = client.post(
+        "/api/auth/create-admin",
+        json={"email": "second@example.com", "password": "adminpass123"},
+    )
+    assert second.status_code == 403
 
 
-def test_network():
-    token = test_auth_login()
-    response = client.get("/api/network", headers={"Authorization": f"Bearer {token}"})
-    assert response.status_code == 200
-    data = response.json()
-    assert "nodes" in data
-    assert "edges" in data
-    assert len(data["nodes"]) > 0
+def test_load_demo_is_stable_and_single_row(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    first = client.post("/api/network/load-demo", headers=headers)
+    second = client.post("/api/network/load-demo", headers=headers)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+    assert len(first.json()["nodes"]) > 0
+
+    demo_alias = client.get("/api/network", params={"network_id": "demo"}, headers=headers)
+    assert demo_alias.status_code == 200
+    assert demo_alias.json()["id"] == first.json()["id"]
+
+    from app.core.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        assert db.query(NetworkORM).filter(NetworkORM.is_demo.is_(True)).count() == 1
+        assert db.query(NetworkORM).count() == 1
+    finally:
+        db.close()
 
 
-def test_attack_path():
-    token = test_auth_login()
-    # First get network to find node IDs
-    network = client.get("/api/network", headers={"Authorization": f"Bearer {token}"}).json()
+def test_network_persistence_in_database(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    created = client.post(
+        "/api/network",
+        json={
+            "name": "Persisted Network",
+            "description": "Test persistence",
+            "nodes": [
+                {"name": "WS-1", "node_type": "workstation"},
+                {"name": "SRV-1", "node_type": "server"},
+            ],
+            "edges": [],
+        },
+        headers=headers,
+    )
+    assert created.status_code == 201, created.text
+    network_id = created.json()["id"]
+
+    # Verify the row exists through a separate database connection.
+    database_url = os.environ["DATABASE_URL"]
+    independent_engine = create_engine(database_url)
+    IndependentSession = sessionmaker(bind=independent_engine)
+    db = IndependentSession()
+    try:
+        row = db.query(NetworkORM).filter(NetworkORM.id == network_id).first()
+        assert row is not None
+        assert row.name == "Persisted Network"
+        assert db.query(NodeORM).filter(NodeORM.network_id == row.id).count() == 2
+    finally:
+        db.close()
+        independent_engine.dispose()
+
+    # Dispose the app engine to make sure the route reads from the database again.
+    from app.core.database import engine
+
+    engine.dispose()
+    fetched = client.get(f"/api/network/{network_id}", headers=headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == network_id
+    assert len(fetched.json()["nodes"]) == 2
+
+    deleted = client.delete(f"/api/network/{network_id}", headers=headers)
+    assert deleted.status_code == 200
+    assert client.get(f"/api/network/{network_id}", headers=headers).status_code == 404
+
+
+def test_dashboard_network_and_analysis_flow(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    dashboard = client.get("/api/dashboard", headers=headers)
+    assert dashboard.status_code == 200
+    assert "total_assets" in dashboard.json()
+    assert "overall_risk_score" in dashboard.json()
+
+    network = client.get("/api/network", headers=headers).json()
+    assert len(network["nodes"]) > 0
+    assert len(network["edges"]) > 0
+
+    metrics = client.get(f"/api/network/{network['id']}/metrics", headers=headers)
+    assert metrics.status_code == 200
+    assert "degree_centrality" in metrics.json()
+
+    centrality = client.post("/api/analysis/centrality", params={"network_id": network["id"]}, headers=headers)
+    assert centrality.status_code == 200
+
     nodes = network["nodes"]
-    if len(nodes) >= 2:
-        entry = nodes[0]["id"]
-        target = nodes[-1]["id"]
-        response = client.post("/api/analysis/attack-path", 
-            json={"entry_node_id": entry, "target_node_id": target, "max_paths": 3},
-            headers={"Authorization": f"Bearer {token}"}
-        )
-        assert response.status_code == 200
-        data = response.json()
-        assert "paths" in data
+    path = client.post(
+        "/api/analysis/attack-path",
+        params={"network_id": network["id"]},
+        json={"entry_node_id": nodes[0]["id"], "target_node_id": nodes[-1]["id"], "max_paths": 3},
+        headers=headers,
+    )
+    assert path.status_code == 200
+    assert "paths" in path.json()
+
+    risk = client.post(
+        "/api/analysis/risk",
+        params={"network_id": network["id"]},
+        json={"node_id": nodes[0]["id"]},
+        headers=headers,
+    )
+    assert risk.status_code == 200
+    assert "risk_score" in risk.json()
+
+    resilience = client.get("/api/analysis/resilience", params={"network_id": network["id"]}, headers=headers)
+    assert resilience.status_code == 200
+    assert "bridges" in resilience.json()
+
+    simulation = client.post(
+        "/api/simulation/apply-control",
+        params={"network_id": network["id"]},
+        json={"control_type": "strengthen_config", "target_node_id": nodes[0]["id"]},
+        headers=headers,
+    )
+    assert simulation.status_code == 200
+    simulated_id = simulation.json()["id"]
+    assert simulated_id != network["id"]
+    assert client.get(f"/api/network/{simulated_id}", headers=headers).status_code == 200
+
+    compare = client.post(
+        "/api/simulation/compare",
+        json={
+            "original_network_id": network["id"],
+            "controls": [{"control_type": "strengthen_config", "target_node_id": nodes[0]["id"]}],
+        },
+        headers=headers,
+    )
+    assert compare.status_code == 200
+    assert "before" in compare.json() and "after" in compare.json()
 
 
-def test_ai_explain():
-    token = test_auth_login()
-    response = client.post("/api/ai/explain",
+def test_ai_explain_and_report_generation(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    explain = client.post(
+        "/api/ai/explain",
         json={"query": "Why is the network at risk?", "network_id": "demo"},
-        headers={"Authorization": f"Bearer {token}"}
+        headers=headers,
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert "explanation" in data
-    assert len(data["explanation"]) > 0
+    assert explain.status_code == 200
+    assert len(explain.json()["explanation"]) > 0
+
+    report = client.post(
+        "/api/reports/generate",
+        params={"network_id": "demo"},
+        headers=headers,
+    )
+    assert report.status_code == 200
+    assert "Netrix AI Security Assessment Report" in report.json()["report"]
 
 
-def test_report_generation():
-    token = test_auth_login()
-    response = client.post("/api/reports/generate",
-        json={"network_id": "demo"},
-        headers={"Authorization": f"Bearer {token}"}
+def test_ai_settings_are_admin_only(client):
+    viewer_token, _ = register_and_login(client)
+    viewer_get = client.get("/api/settings/ai", headers=auth_headers(viewer_token))
+    viewer_put = client.put(
+        "/api/settings/ai",
+        json={"provider": "mock"},
+        headers=auth_headers(viewer_token),
     )
-    assert response.status_code == 200
-    data = response.json()
-    assert "report" in data
-    assert "Netrix AI Security Assessment Report" in data["report"]
+    assert viewer_get.status_code == 403
+    assert viewer_put.status_code == 403
+
+    admin_token = create_admin_and_login(client)
+    admin_get = client.get("/api/settings/ai", headers=auth_headers(admin_token))
+    assert admin_get.status_code == 200
+
+
+def test_ai_settings_persist_and_drive_provider(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+    secret_key = "gemini-secret-key-123456"
+
+    response = client.put(
+        "/api/settings/ai",
+        json={
+            "provider": "gemini",
+            "gemini_api_key": secret_key,
+            "gemini_model": "gemini-2.0-flash",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["provider"] == "gemini"
+    assert body["gemini_api_key_set"] is True
+    assert "gemini_api_key" not in body
+    assert secret_key not in response.text
+
+    fetched = client.get("/api/settings/ai", headers=headers)
+    assert fetched.status_code == 200
+    assert "gemini_api_key" not in fetched.json()
+    assert secret_key not in fetched.text
+    assert fetched.json()["gemini_model"] == "gemini-2.0-flash"
+
+    from app.core.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        row = db.query(AppSetting).filter(AppSetting.key == "ai").first()
+        assert row is not None
+        assert row.value["provider"] == "gemini"
+        assert row.value["gemini_api_key"] == secret_key
+
+        config = get_ai_config(db)
+        provider = get_ai_provider(config)
+        assert isinstance(provider, GeminiAIProvider)
+        assert provider.api_key == secret_key
+        assert provider.model_name == "gemini-2.0-flash"
+    finally:
+        db.close()
+
+    # Empty key keeps the stored key; switching provider really changes the provider.
+    update = client.put(
+        "/api/settings/ai",
+        json={"provider": "ollama", "gemini_api_key": "", "ollama_model": "llama3.1"},
+        headers=headers,
+    )
+    assert update.status_code == 200
+    assert update.json()["provider"] == "ollama"
+    assert update.json()["gemini_api_key_set"] is True
+
+    db = SessionLocal()
+    try:
+        config = get_ai_config(db)
+        provider = get_ai_provider(config)
+        assert isinstance(provider, OllamaAIProvider)
+        assert provider.model == "llama3.1"
+    finally:
+        db.close()
+
+    back_to_mock = client.put("/api/settings/ai", json={"provider": "mock"}, headers=headers)
+    assert back_to_mock.status_code == 200
+    db = SessionLocal()
+    try:
+        assert isinstance(get_ai_provider(get_ai_config(db)), MockAIProvider)
+    finally:
+        db.close()
+
+    # AI endpoint still works after settings changes.
+    explain = client.post(
+        "/api/ai/explain",
+        json={"query": "Why is the network at risk?", "network_id": "demo"},
+        headers=headers,
+    )
+    assert explain.status_code == 200
+
+
+def test_production_requires_strong_secret_key():
+    with pytest.raises(Exception):
+        Settings(environment="production", secret_key="change-me-in-production-use-strong-random-key")
+    with pytest.raises(Exception):
+        Settings(environment="production", secret_key="too-short")
+    ok = Settings(environment="production", secret_key="x" * 40)
+    assert len(ok.secret_key) == 40
+    assert get_settings() is not None

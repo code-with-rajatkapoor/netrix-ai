@@ -1,6 +1,16 @@
 from functools import lru_cache
 from typing import List
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+WEAK_SECRET_KEYS = {
+    "",
+    "change-me-in-production-use-strong-random-key",
+    "change-me-in-production",
+    "secret",
+    "secret-key",
+    "changeme",
+}
 
 
 class Settings(BaseSettings):
@@ -50,6 +60,16 @@ class Settings(BaseSettings):
     # Auth
     secret_key: str = "change-me-in-production-use-strong-random-key"
     access_token_expire_minutes: int = 30
+
+    @model_validator(mode="after")
+    def validate_secret_key(self) -> "Settings":
+        if self.environment.lower() == "production":
+            key = (self.secret_key or "").strip()
+            if len(key) < 32 or key in WEAK_SECRET_KEYS:
+                raise ValueError(
+                    "SECRET_KEY must be set to a strong value of at least 32 characters in production"
+                )
+        return self
 
 
 @lru_cache

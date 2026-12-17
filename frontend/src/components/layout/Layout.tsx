@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { cn } from '../../utils/helpers';
+import type { AuthUser } from '../../types';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -10,9 +11,20 @@ interface LayoutProps {
   connectionStatus: 'connected' | 'connecting' | 'disconnected';
   activeTab: string;
   onTabChange: (tab: string) => void;
+  user?: AuthUser | null;
+  onLogout?: () => void;
 }
 
-export function Layout({ children, networkName, isLoading, connectionStatus, activeTab, onTabChange }: LayoutProps) {
+export function Layout({
+  children,
+  networkName,
+  isLoading,
+  connectionStatus,
+  activeTab,
+  onTabChange,
+  user,
+  onLogout,
+}: LayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDark, setIsDark] = useState(true);
 
@@ -40,7 +52,7 @@ export function Layout({ children, networkName, isLoading, connectionStatus, act
         activeTab={activeTab}
         onTabChange={onTabChange}
       />
-      
+
       <div className={cn('transition-all duration-300', isSidebarOpen ? 'lg:ml-64' : 'lg:ml-0')}>
         <Header
           networkName={networkName}
@@ -48,8 +60,10 @@ export function Layout({ children, networkName, isLoading, connectionStatus, act
           connectionStatus={connectionStatus}
           onThemeToggle={toggleTheme}
           isDark={isDark}
+          user={user}
+          onLogout={onLogout}
         />
-        
+
         <main className="p-4 lg:p-6" role="main">
           {children}
         </main>
