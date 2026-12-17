@@ -42,7 +42,8 @@ import {
   NODE_TYPE_LABELS,
   NODE_TYPE_COLORS,
 } from '../utils/helpers';
-import type { DashboardStats, Node, AttackPathResponse, AttackPath } from '../types';
+import { useRiskHistory } from '../hooks/useRiskHistory';
+import type { DashboardStats, Node, AttackPath } from '../types';
 
 const RISK_CHART_COLORS = {
   critical: '#ef4444',
@@ -52,6 +53,16 @@ const RISK_CHART_COLORS = {
 };
 
 const RISK_CHART_ORDER: Array<keyof typeof RISK_CHART_COLORS> = ['critical', 'high', 'medium', 'low'];
+
+const TOOLTIP_STYLE: React.CSSProperties = {
+  backgroundColor: 'hsl(var(--card))',
+  border: '1px solid hsl(var(--border))',
+  borderRadius: '10px',
+  padding: '10px 12px',
+  boxShadow: '0 10px 30px rgba(0, 0, 0, 0.35)',
+  fontSize: '12px',
+  color: 'hsl(var(--foreground))',
+};
 
 interface StatCardProps {
   title: string;
@@ -96,49 +107,18 @@ function SkeletonCard({ style }: { style?: React.CSSProperties }) {
   );
 }
 
-interface HistoricalRiskPoint {
-  timestamp: number;
-  overall_risk_score: number;
-  network_security_health: number;
-  critical_risk_assets: number;
-  high_risk_assets: number;
-}
-
 export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: string; onNetworkLoad?: () => void }) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [historicalData, setHistoricalData] = useState<HistoricalRiskPoint[]>([]);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const { snapshots: historicalData, isLoading: historyLoading, error: historyError } = useRiskHistory(networkId, historyRefreshKey);
   const [attackPaths, setAttackPaths] = useState<AttackPath[]>([]);
   const [mostCriticalNode, setMostCriticalNode] = useState<Node | null>(null);
   const refreshIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
-
-  // Load historical data from localStorage (persisted across sessions)
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(`netrix-historical-${networkId}`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          setHistoricalData(parsed.slice(-50)); // Keep last 50 points
-        }
-      }
-    } catch {
-      // Ignore parse errors
-    }
-  }, [networkId]);
-
-  // Persist historical data
-  const persistHistoricalData = useCallback((data: HistoricalRiskPoint[]) => {
-    try {
-      localStorage.setItem(`netrix-historical-${networkId}`, JSON.stringify(data.slice(-50)));
-    } catch {
-      // Ignore storage errors
-    }
-  }, [networkId]);
 
   const fetchDashboard = useCallback(async (showLoading = true) => {
     if (showLoading) setIsLoading(true);
@@ -156,20 +136,8 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
       const dashboardData = dashboardRes.data;
       setStats(dashboardData);
       setLastUpdated(new Date());
-
-      // Update historical data
-      const newPoint: HistoricalRiskPoint = {
-        timestamp: Date.now(),
-        overall_risk_score: dashboardData.overall_risk_score,
-        network_security_health: dashboardData.network_security_health,
-        critical_risk_assets: dashboardData.critical_risk_assets,
-        high_risk_assets: dashboardData.high_risk_assets,
-      };
-      setHistoricalData(prev => {
-        const updated = [...prev, newPoint].slice(-50);
-        persistHistoricalData(updated);
-        return updated;
-      });
+      // Re-read stored snapshots after the dashboard calculation recorded one.
+      setHistoryRefreshKey((key) => key + 1);
 
       // Find most critical node from network data
       const networkData = networkRes.data;
@@ -211,7 +179,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         setIsRefreshing(false);
       }
     }
-  }, [networkId, onNetworkLoad, persistHistoricalData]);
+  }, [networkId, onNetworkLoad]);
 
   // Initial load
   useEffect(() => {
@@ -275,12 +243,16 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         .sort((a, b) => b.value - a.value)
     : [];
 
-  // Prepare historical trend data
+  // Prepare historical trend data from genuine backend snapshots
   const trendData = historicalData.map((point, index) => ({
     ...point,
-    time: new Date(point.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    time: new Date(point.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    fullTime: new Date(point.timestamp * 1000).toLocaleString(),
+    assets: point.total_assets,
+    connections: point.total_connections,
     index,
   }));
+  const latestSnapshot = trendData.length > 0 ? trendData[trendData.length - 1] : null;
 
   // Risk score interpretation
   const getRiskInterpretation = (score: number) => {
@@ -531,36 +503,42 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
               <AlertTriangle className="w-5 h-5 text-red-500" />
               Risk Distribution
             </h3>
-            <div className="h-56 relative">
+            <div className="h-60 relative">
               {riskData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={riskData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={55}
-                      outerRadius={90}
-                      paddingAngle={3}
-                      dataKey="value"
-                      nameKey="name"
-                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                      labelLine={false}
-                    >
-                      {riskData.map((_, index) => (
-                        <Cell key={`cell-${index}`} fill={riskData[index].color} />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value: number) => [value, 'Assets']}
-                      contentStyle={{ 
-                        backgroundColor: 'hsl(var(--card))', 
-                        border: '1px solid hsl(var(--border))', 
-                        borderRadius: '8px' 
-                      }}
-                    />
-                  </PieChart>
-                </ResponsiveContainer>
+                <>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
+                      <Pie
+                        data={riskData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={58}
+                        outerRadius={86}
+                        paddingAngle={3}
+                        dataKey="value"
+                        nameKey="name"
+                        stroke="none"
+                      >
+                        {riskData.map((_, index) => (
+                          <Cell key={`cell-${index}`} fill={riskData[index].color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        contentStyle={TOOLTIP_STYLE}
+                        itemStyle={{ color: 'hsl(var(--foreground))' }}
+                        formatter={(value: number, name: string) => {
+                          const total = riskData.reduce((sum, item) => sum + item.value, 0);
+                          const percent = total > 0 ? ((value / total) * 100).toFixed(0) : '0';
+                          return [`${value} asset${value === 1 ? '' : 's'} (${percent}%)`, name];
+                        }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                    <span className="text-2xl font-bold">{stats.total_assets}</span>
+                    <span className="text-[11px] text-muted-foreground">Assets</span>
+                  </div>
+                </>
               ) : (
                 <div className="flex items-center justify-center h-full text-muted-foreground">
                   <p>No risk data available</p>
@@ -593,13 +571,14 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
             <Database className="w-5 h-5 text-blue-500" />
             Asset Categories
           </h3>
-          <div className="h-64">
+          <div className="h-72">
             {categoryData.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={categoryData} layout="vertical" margin={{ left: 100, right: 20, top: 10, bottom: 10 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" vertical={false} />
+                <BarChart data={categoryData} layout="vertical" margin={{ left: 8, right: 28, top: 8, bottom: 8 }} barCategoryGap={10}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" horizontal={false} />
                   <XAxis 
                     type="number" 
+                    allowDecimals={false}
                     tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
@@ -607,24 +586,22 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
                   <YAxis 
                     dataKey="name" 
                     type="category" 
-                    width={100}
+                    width={128}
                     tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
                   />
                   <Tooltip 
-                    contentStyle={{ 
-                      backgroundColor: 'hsl(var(--card))', 
-                      border: '1px solid hsl(var(--border))', 
-                      borderRadius: '8px' 
-                    }}
-                    formatter={(value: number) => [value, 'Assets']}
+                    cursor={{ fill: 'hsl(var(--muted) / 0.35)' }}
+                    contentStyle={TOOLTIP_STYLE}
+                    labelStyle={{ color: 'hsl(var(--foreground))', fontWeight: 600, marginBottom: 4 }}
+                    formatter={(value: number) => [`${value} asset${value === 1 ? '' : 's'}`, 'Count']}
                   />
                   <Bar 
                     dataKey="value" 
                     fill="hsl(var(--primary))" 
                     radius={[0, 4, 4, 0]}
-                    barSize={30}
+                    barSize={22}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -647,40 +624,50 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
             <LineChart className="w-5 h-5 text-green-500" />
             Historical Risk Trend
           </h3>
-          <div className="h-64">
-            {trendData.length > 1 ? (
+          <div className="h-72">
+            {historyLoading ? (
+              <div className="flex items-center justify-center h-full text-muted-foreground">
+                <div className="h-6 w-6 animate-spin border-2 border-primary border-t-transparent rounded-full" />
+              </div>
+            ) : historyError ? (
+              <div className="flex items-center justify-center h-full text-muted-foreground px-6 text-center">
+                <div>
+                  <p className="font-medium">Historical snapshots unavailable</p>
+                  <p className="text-sm mt-1">{historyError}</p>
+                </div>
+              </div>
+            ) : trendData.length > 1 ? (
               <ResponsiveContainer width="100%" height="100%">
-                <RechartsLineChart data={trendData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <RechartsLineChart data={trendData} margin={{ top: 12, right: 24, left: 0, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
                   <XAxis 
                     dataKey="time" 
                     tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 10 }}
                     tickLine={false}
                     axisLine={false}
-                    interval={Math.max(1, Math.floor(trendData.length / 8))}
+                    minTickGap={24}
+                    interval="preserveStartEnd"
                   />
                   <YAxis 
                     tick={{ fill: 'hsl(var(--muted-foreground))', fontSize: 11 }}
                     tickLine={false}
                     axisLine={false}
-                    domain={[0, 'dataMax + 10']}
+                    domain={[0, 100]}
+                    width={34}
                   />
                   <Legend 
-                    wrapperStyle={{ paddingTop: 20 }} 
+                    wrapperStyle={{ paddingTop: 14, fontSize: 12 }} 
                     formatter={(value) => {
-                      if (value === 'overall_risk_score') return 'Risk Score (Lower Better)';
-                      if (value === 'network_security_health') return 'Health % (Higher Better)';
+                      if (value === 'overall_risk_score') return 'Risk Score (lower is better)';
+                      if (value === 'network_security_health') return 'Health % (higher is better)';
                       return value;
                     }}
                   />
                   <Tooltip 
-                    contentStyle={{ 
-                      backgroundColor: 'hsl(var(--card))', 
-                      border: '1px solid hsl(var(--border))', 
-                      borderRadius: '8px' 
-                    }}
+                    contentStyle={TOOLTIP_STYLE}
+                    labelStyle={{ display: 'none' }}
                     formatter={(value: number, name: string) => {
-                      if (name === 'overall_risk_score') return [value.toFixed(1), 'Risk Score'];
+                      if (name === 'overall_risk_score') return [value.toFixed(2), 'Risk Score'];
                       if (name === 'network_security_health') return [value.toFixed(1) + '%', 'Health'];
                       return [value, name];
                     }}
@@ -690,37 +677,42 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
                     dataKey="overall_risk_score" 
                     stroke="#ef4444" 
                     strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 2.5, strokeWidth: 0, fill: '#ef4444' }}
+                    activeDot={{ r: 5 }}
                   />
                   <Line 
                     type="monotone" 
                     dataKey="network_security_health" 
                     stroke="#22c55e" 
                     strokeWidth={2}
-                    dot={false}
-                    activeDot={{ r: 6 }}
+                    dot={{ r: 2.5, strokeWidth: 0, fill: '#22c55e' }}
+                    activeDot={{ r: 5 }}
                   />
                 </RechartsLineChart>
               </ResponsiveContainer>
             ) : trendData.length === 1 ? (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                <div className="text-center">
-                  <p className="font-medium">Collecting historical data...</p>
-                  <p className="text-sm mt-1">Trend appears after multiple refresh cycles</p>
-                  <p className="text-xs mt-2">Auto-refresh runs every 30s, or click Refresh</p>
+              <div className="flex items-center justify-center h-full text-muted-foreground px-6 text-center">
+                <div>
+                  <p className="font-medium">1 snapshot recorded</p>
+                  <p className="text-sm mt-1">The trend appears after the next stored snapshot.</p>
+                  {latestSnapshot && (
+                    <p className="text-xs mt-2">
+                      Last snapshot: risk {latestSnapshot.overall_risk_score.toFixed(2)} · health {latestSnapshot.network_security_health.toFixed(1)}%
+                    </p>
+                  )}
+                  <p className="text-xs mt-2">Snapshots are stored by the backend when the dashboard is calculated.</p>
                 </div>
               </div>
             ) : (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                <div className="text-center">
-                  <p className="font-medium">No historical data yet</p>
-                  <p className="text-sm mt-1">Data accumulates with each dashboard refresh</p>
+              <div className="flex items-center justify-center h-full text-muted-foreground px-6 text-center">
+                <div>
+                  <p className="font-medium">No historical snapshots yet</p>
+                  <p className="text-sm mt-1">A snapshot is stored each time the dashboard is calculated with changed risk values or after 1 minute.</p>
                 </div>
               </div>
             )}
           </div>
-          <div className="mt-4 pt-4 border-t border-border flex items-center justify-between">
+          <div className="mt-4 pt-4 border-t border-border flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-4 text-sm">
               <div className="flex items-center gap-1.5">
                 <div className="w-3 h-3 rounded" style={{ backgroundColor: '#ef4444' }} />
@@ -732,7 +724,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
               </div>
             </div>
             <span className="text-xs text-muted-foreground">
-              {trendData.length} data points • 30s interval
+              {trendData.length} stored snapshot{trendData.length === 1 ? '' : 's'} from backend
             </span>
           </div>
         </div>
