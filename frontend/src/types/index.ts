@@ -152,6 +152,17 @@ export interface SimulationControl {
   parameters: Record<string, any>;
 }
 
+export interface SimulationNodeChange {
+  id: string;
+  name: string;
+  type: string;
+  before_risk_score: number;
+  after_risk_score: number;
+  before_risk_category: RiskCategory;
+  after_risk_category: RiskCategory;
+  delta: number;
+}
+
 export interface SimulationCompareResponse {
   before: {
     total_nodes: number;
@@ -176,6 +187,22 @@ export interface SimulationCompareResponse {
     edges_removed: number;
     risk_reduction_percent: number;
   };
+  node_changes?: SimulationNodeChange[];
+}
+
+export interface RiskSnapshotPoint {
+  timestamp: number;
+  overall_risk_score: number;
+  network_security_health: number;
+  critical_risk_assets: number;
+  high_risk_assets: number;
+  total_assets: number;
+  total_connections: number;
+}
+
+export interface RiskHistoryResponse {
+  network_id: string;
+  snapshots: RiskSnapshotPoint[];
 }
 
 export interface AIExplainRequest {

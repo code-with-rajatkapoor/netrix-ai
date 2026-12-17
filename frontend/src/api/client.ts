@@ -5,6 +5,7 @@ import type {
   AttackPathRequest,
   AttackPathResponse,
   DashboardStats,
+  RiskHistoryResponse,
   RiskScoreResponse,
   SimulationControl,
   SimulationCompareResponse,
@@ -90,6 +91,9 @@ export const networkApi = {
 
   getMetrics: (networkId: string) =>
     api.get<CentralityMetrics>(`/network/${networkId}/metrics`),
+
+  getHistory: (networkId: string = 'demo', limit: number = 100) =>
+    api.get<RiskHistoryResponse>(`/network/${networkId}/history`, { params: { limit } }),
 
   calculateCentrality: (networkId: string) =>
     api.post<CentralityMetrics>('/analysis/centrality', null, { params: { network_id: networkId } }),

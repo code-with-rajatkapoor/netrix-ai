@@ -104,6 +104,57 @@
   @apply bg-card border border-border rounded-lg p-3 min-w-[180px] max-w-[220px] shadow-sm transition-all duration-200;
 }
 
+/* Layout-managed node cards keep a fixed footprint so the graph layout never overlaps */
+.react-flow__node-entity {
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.react-flow__handle.graph-handle {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  min-height: 8px;
+  background: hsl(var(--card));
+  border: 2px solid hsl(var(--muted-foreground) / 0.7);
+}
+
+.react-flow__handle.graph-handle:hover {
+  border-color: hsl(var(--primary));
+}
+
+.react-flow__controls {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.5rem;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}
+
+.react-flow__controls-button {
+  background: hsl(var(--card));
+  border-bottom: 1px solid hsl(var(--border));
+  color: hsl(var(--foreground));
+  fill: hsl(var(--foreground));
+}
+
+.react-flow__controls-button:hover {
+  background: hsl(var(--accent));
+}
+
+.react-flow__minimap {
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.react-flow__attribution {
+  background: transparent !important;
+  color: hsl(var(--muted-foreground) / 0.6);
+  font-size: 9px;
+}
+
 .node-card:hover {
   @apply shadow-md border-primary/50;
 }
