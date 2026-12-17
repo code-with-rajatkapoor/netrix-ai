@@ -217,6 +217,68 @@ def test_dashboard_network_and_analysis_flow(client):
     assert "before" in compare.json() and "after" in compare.json()
 
 
+def test_risk_history_snapshots_are_genuine(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    history = client.get("/api/network/demo/history", headers=headers)
+    assert history.status_code == 200
+    assert history.json()["snapshots"] == []
+
+    dashboard = client.get("/api/dashboard", headers=headers)
+    assert dashboard.status_code == 200
+    stats = dashboard.json()
+
+    history = client.get("/api/network/demo/history", headers=headers)
+    assert history.status_code == 200
+    snapshots = history.json()["snapshots"]
+    assert len(snapshots) == 1
+    point = snapshots[0]
+    assert point["overall_risk_score"] == pytest.approx(stats["overall_risk_score"])
+    assert point["network_security_health"] == pytest.approx(stats["network_security_health"])
+    assert point["critical_risk_assets"] == stats["critical_risk_assets"]
+    assert point["high_risk_assets"] == stats["high_risk_assets"]
+    assert point["total_assets"] == stats["total_assets"]
+    assert point["total_connections"] == stats["total_connections"]
+    assert point["timestamp"] > 0
+
+    # A repeated dashboard read within the interval with unchanged values does
+    # not create duplicate snapshots.
+    again = client.get("/api/dashboard", headers=headers)
+    assert again.status_code == 200
+    history = client.get("/api/network/demo/history", headers=headers)
+    assert len(history.json()["snapshots"]) == 1
+    assert history.json()["snapshots"][0]["timestamp"] >= point["timestamp"]
+
+    # Only snapshots for the requested network are returned.
+    assert client.get("/api/network/unknown-id/history", headers=headers).status_code == 404
+
+
+def test_simulation_compare_includes_per_node_changes(client):
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    network = client.get("/api/network", headers=headers).json()
+    target = max(network["nodes"], key=lambda n: n["risk_score"])
+    compare = client.post(
+        "/api/simulation/compare",
+        headers=headers,
+        json={
+            "original_network_id": network["id"],
+            "controls": [{"control_type": "isolate_node", "target_node_id": target["id"]}],
+        },
+    )
+    assert compare.status_code == 200, compare.text
+    body = compare.json()
+    assert "node_changes" in body
+    assert len(body["node_changes"]) == len(network["nodes"])
+    change = next(item for item in body["node_changes"] if item["id"] == target["id"])
+    assert change["before_risk_score"] == pytest.approx(target["risk_score"], abs=0.05)
+    assert change["delta"] == pytest.approx(change["after_risk_score"] - change["before_risk_score"], abs=0.02)
+    assert change["delta"] < 0
+    assert body["improvement"]["edges_removed"] > 0
+
+
 def test_ai_explain_and_report_generation(client):
     token = create_admin_and_login(client)
     headers = auth_headers(token)

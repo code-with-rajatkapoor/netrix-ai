@@ -416,6 +416,27 @@ class GraphEngine:
         orig_avg_risk = sum(n.risk_score for n in orig_with_risk.nodes) / max(len(orig_with_risk.nodes), 1)
         mod_avg_risk = sum(n.risk_score for n in mod_with_risk.nodes) / max(len(mod_with_risk.nodes), 1)
 
+        # Per-node risk values before and after, keyed by node id.
+        orig_risk_by_id = {n.id: n for n in orig_with_risk.nodes}
+        mod_risk_by_id = {n.id: n for n in mod_with_risk.nodes}
+        node_changes = []
+        for node_id, before_node in orig_risk_by_id.items():
+            after_node = mod_risk_by_id.get(node_id)
+            after_score = after_node.risk_score if after_node else 0.0
+            node_changes.append({
+                "id": node_id,
+                "name": before_node.name,
+                "type": before_node.node_type.value,
+                "before_risk_score": round(before_node.risk_score, 2),
+                "after_risk_score": round(after_score, 2),
+                "before_risk_category": before_node.risk_category.value,
+                "after_risk_category": (
+                    after_node.risk_category.value if after_node else "low"
+                ),
+                "delta": round(after_score - before_node.risk_score, 2),
+            })
+        node_changes.sort(key=lambda item: item["delta"])
+
         return SimulationCompareResponse(
             before={
                 "total_nodes": len(original.nodes),
@@ -433,6 +454,7 @@ class GraphEngine:
                 "average_risk_score": round(mod_avg_risk, 2),
                 "overall_risk_score": round(mod_avg_risk, 2),
             },
+            node_changes=node_changes,
             improvement={
                 "risk_reduction": round(orig_avg_risk - mod_avg_risk, 2),
                 "critical_nodes_removed": len(orig_critical) - len(mod_critical),
