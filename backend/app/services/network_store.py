@@ -1,9 +1,10 @@
 """Database-backed storage for networks and graph data."""
 import logging
 import secrets
+import time
 import uuid
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -13,16 +14,19 @@ from app.models.database import Network as NetworkORM
 from app.models.database import Node as NodeORM
 from app.models.database import NodeType as DBNodeType
 from app.models.database import RiskCategory as DBRiskCategory
+from app.models.database import RiskSnapshot as RiskSnapshotORM
 from app.models.database import SecurityStatus as DBSecurityStatus
 from app.models.database import User as UserORM
 from app.models.database import UserRole as DBUserRole
 from app.models.network import (
     ConnectionType,
+    DashboardStats,
     Edge,
     Network,
     Node,
     NodeType,
     RiskCategory,
+    RiskSnapshotPoint,
     SecurityStatus,
 )
 from app.services.graph_engine import GraphEngine, create_demo_network
@@ -32,6 +36,11 @@ logger = logging.getLogger(__name__)
 DEMO_NETWORK_ID = str(uuid.uuid5(uuid.NAMESPACE_URL, "netrix-demo-network"))
 SYSTEM_USER_ID = "00000000-0000-4000-8000-000000000001"
 SYSTEM_USER_EMAIL = "system@netrix.local"
+
+# Snapshot retention: record a new snapshot when risk values change or when the
+# previous snapshot is older than this interval. Keep only the newest rows.
+SNAPSHOT_MIN_INTERVAL_SECONDS = 60.0
+SNAPSHOT_MAX_ROWS_PER_NETWORK = 200
 
 
 def _to_uuid(value) -> uuid.UUID:
@@ -288,6 +297,118 @@ def resolve_network(db: Session, network_id: Optional[str] = None) -> Optional[N
     if row is None:
         return None
     return network_orm_to_pydantic(row)
+
+
+def record_risk_snapshot(db: Session, network: Network, stats: DashboardStats) -> RiskSnapshotPoint:
+    """Store a risk snapshot calculated from real dashboard data.
+
+    A snapshot is written when risk values changed or when the most recent
+    snapshot is older than SNAPSHOT_MIN_INTERVAL_SECONDS. This keeps the
+    history genuine and bounded without storing duplicate readings.
+    """
+    net_uuid = _to_uuid(network.id)
+    latest = (
+        db.query(RiskSnapshotORM)
+        .filter(RiskSnapshotORM.network_id == net_uuid)
+        .order_by(RiskSnapshotORM.captured_at.desc())
+        .first()
+    )
+    now = time.time()
+    values_changed = latest is None or any(
+        (
+            abs((latest.overall_risk_score or 0.0) - stats.overall_risk_score) > 1e-6,
+            abs((latest.network_security_health or 0.0) - stats.network_security_health) > 1e-6,
+            (latest.critical_risk_assets or 0) != stats.critical_risk_assets,
+            (latest.high_risk_assets or 0) != stats.high_risk_assets,
+            (latest.total_assets or 0) != stats.total_assets,
+            (latest.total_connections or 0) != stats.total_connections,
+        )
+    )
+
+    if latest is not None and not values_changed and (now - (latest.captured_at or 0.0)) < SNAPSHOT_MIN_INTERVAL_SECONDS:
+        return RiskSnapshotPoint(
+            timestamp=latest.captured_at,
+            overall_risk_score=latest.overall_risk_score,
+            network_security_health=latest.network_security_health,
+            critical_risk_assets=latest.critical_risk_assets,
+            high_risk_assets=latest.high_risk_assets,
+            total_assets=latest.total_assets,
+            total_connections=latest.total_connections,
+        )
+
+    # If the values did not change, refresh the timestamp of the latest row
+    # instead of inserting a near-duplicate point.
+    if latest is not None and not values_changed:
+        latest.captured_at = now
+        db.commit()
+        return RiskSnapshotPoint(
+            timestamp=now,
+            overall_risk_score=latest.overall_risk_score,
+            network_security_health=latest.network_security_health,
+            critical_risk_assets=latest.critical_risk_assets,
+            high_risk_assets=latest.high_risk_assets,
+            total_assets=latest.total_assets,
+            total_connections=latest.total_connections,
+        )
+
+    snapshot = RiskSnapshotORM(
+        id=uuid.uuid4(),
+        network_id=net_uuid,
+        captured_at=now,
+        overall_risk_score=stats.overall_risk_score,
+        network_security_health=stats.network_security_health,
+        critical_risk_assets=stats.critical_risk_assets,
+        high_risk_assets=stats.high_risk_assets,
+        total_assets=stats.total_assets,
+        total_connections=stats.total_connections,
+    )
+    db.add(snapshot)
+    db.flush()
+
+    stale = (
+        db.query(RiskSnapshotORM)
+        .filter(RiskSnapshotORM.network_id == net_uuid)
+        .order_by(RiskSnapshotORM.captured_at.desc())
+        .offset(SNAPSHOT_MAX_ROWS_PER_NETWORK)
+        .all()
+    )
+    for row in stale:
+        db.delete(row)
+    db.commit()
+
+    return RiskSnapshotPoint(
+        timestamp=snapshot.captured_at,
+        overall_risk_score=snapshot.overall_risk_score,
+        network_security_health=snapshot.network_security_health,
+        critical_risk_assets=snapshot.critical_risk_assets,
+        high_risk_assets=snapshot.high_risk_assets,
+        total_assets=snapshot.total_assets,
+        total_connections=snapshot.total_connections,
+    )
+
+
+def get_risk_history(db: Session, network_id: str, limit: int = 100) -> List[RiskSnapshotPoint]:
+    """Return stored risk snapshots for a network, oldest first."""
+    net_uuid = _to_uuid(network_id)
+    rows = (
+        db.query(RiskSnapshotORM)
+        .filter(RiskSnapshotORM.network_id == net_uuid)
+        .order_by(RiskSnapshotORM.captured_at.asc())
+        .all()
+    )
+    clipped = rows[-limit:] if limit > 0 else rows
+    return [
+        RiskSnapshotPoint(
+            timestamp=row.captured_at,
+            overall_risk_score=row.overall_risk_score,
+            network_security_health=row.network_security_health,
+            critical_risk_assets=row.critical_risk_assets,
+            high_risk_assets=row.high_risk_assets,
+            total_assets=row.total_assets,
+            total_connections=row.total_connections,
+        )
+        for row in clipped
+    ]
 
 
 def delete_network_row(db: Session, network_id: str) -> bool:

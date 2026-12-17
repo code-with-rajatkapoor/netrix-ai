@@ -22,6 +22,7 @@ from app.models.network import (
     Network,
     NetworkCreate,
     Node,
+    RiskHistoryResponse,
     RiskScoreRequest,
     RiskScoreResponse,
     SimulationCompareRequest,
@@ -33,6 +34,8 @@ from app.services.graph_engine import GraphEngine
 from app.services.network_store import (
     delete_network_row,
     ensure_demo_network,
+    get_risk_history,
+    record_risk_snapshot,
     resolve_network,
     save_network,
 )
@@ -82,7 +85,16 @@ async def get_dashboard(network_id: Optional[str] = None, db: Session = Depends(
     save_network(db, network_with_risk)
 
     stats = engine.calculate_dashboard_stats(network_with_risk, centrality)
+    record_risk_snapshot(db, network_with_risk, stats)
     return stats
+
+
+@router.get("/network/{network_id}/history", response_model=RiskHistoryResponse)
+async def get_network_history(network_id: str, limit: int = 100, db: Session = Depends(get_db)):
+    """Get stored risk snapshots for a network, oldest first."""
+    network = _load_network(db, network_id)
+    snapshots = get_risk_history(db, network.id, limit=max(1, min(limit, 200)))
+    return RiskHistoryResponse(network_id=network.id, snapshots=snapshots)
 
 
 @router.get("/network")
