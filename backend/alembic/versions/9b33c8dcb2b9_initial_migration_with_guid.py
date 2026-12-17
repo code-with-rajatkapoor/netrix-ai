@@ -7,8 +7,9 @@ Create Date: 2026-12-16 23:38:47.416729
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 from app.models.database import GUID
 
 # revision identifiers, used by Alembic.

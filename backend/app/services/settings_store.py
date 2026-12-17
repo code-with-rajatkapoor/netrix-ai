@@ -1,5 +1,6 @@
 """Persistent application settings (AI provider configuration)."""
 from typing import Any, Dict, Optional
+
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings

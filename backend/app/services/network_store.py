@@ -1,39 +1,21 @@
 """Database-backed storage for networks and graph data."""
-from datetime import datetime
-from typing import Optional
 import logging
 import secrets
 import uuid
+from datetime import datetime
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
-from app.models.database import (
-    ConnectionType as DBConnectionType,
-)
-from app.models.database import (
-    Edge as EdgeORM,
-)
-from app.models.database import (
-    Network as NetworkORM,
-)
-from app.models.database import (
-    Node as NodeORM,
-)
-from app.models.database import (
-    NodeType as DBNodeType,
-)
-from app.models.database import (
-    RiskCategory as DBRiskCategory,
-)
-from app.models.database import (
-    SecurityStatus as DBSecurityStatus,
-)
-from app.models.database import (
-    User as UserORM,
-)
-from app.models.database import (
-    UserRole as DBUserRole,
-)
+from app.models.database import ConnectionType as DBConnectionType
+from app.models.database import Edge as EdgeORM
+from app.models.database import Network as NetworkORM
+from app.models.database import Node as NodeORM
+from app.models.database import NodeType as DBNodeType
+from app.models.database import RiskCategory as DBRiskCategory
+from app.models.database import SecurityStatus as DBSecurityStatus
+from app.models.database import User as UserORM
+from app.models.database import UserRole as DBUserRole
 from app.models.network import (
     ConnectionType,
     Edge,

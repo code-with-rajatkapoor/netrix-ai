@@ -1,16 +1,15 @@
+import uuid
+from datetime import datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.orm import Session
 from pydantic import BaseModel, EmailStr
-import uuid
-from app.core.auth import (
-    get_password_hash, verify_password, create_access_token,
-    get_current_user, require_admin
-)
+from sqlalchemy.orm import Session
+
+from app.core.auth import create_access_token, get_current_user, get_password_hash, require_admin, verify_password
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.database import User, UserRole
-from datetime import timedelta, datetime
-from app.core.config import get_settings
 
 settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["authentication"])

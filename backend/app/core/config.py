@@ -1,5 +1,6 @@
 from functools import lru_cache
-from typing import List
+from typing import List, Optional
+
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -36,6 +37,7 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
+    cors_origin_regex: Optional[str] = None
 
     # AI Provider
     ai_provider: str = "mock"

@@ -1,32 +1,42 @@
-from fastapi import APIRouter, HTTPException, Depends, status
-from typing import Optional
 import logging
 import time
 import uuid
+from typing import Optional
 
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.models.database import Network as NetworkORM
+from app.models.database import User
 from app.models.network import (
-    Network, NetworkCreate, Node, NodeCreate, Edge, EdgeCreate,
-    CentralityMetrics, AttackPathRequest, AttackPathResponse,
-    RiskScoreRequest, RiskScoreResponse,
-    SimulationControl, SimulationCompareRequest, SimulationCompareResponse,
-    AIExplainRequest, AIExplainResponse,
+    AIExplainRequest,
+    AIExplainResponse,
+    AttackPathRequest,
+    AttackPathResponse,
+    CentralityMetrics,
     DashboardStats,
+    Edge,
+    Network,
+    NetworkCreate,
+    Node,
+    RiskScoreRequest,
+    RiskScoreResponse,
+    SimulationCompareRequest,
+    SimulationCompareResponse,
+    SimulationControl,
 )
-from app.services.graph_engine import GraphEngine
 from app.services.ai_engine import get_ai_provider
+from app.services.graph_engine import GraphEngine
 from app.services.network_store import (
+    delete_network_row,
     ensure_demo_network,
     resolve_network,
     save_network,
-    delete_network_row,
 )
 from app.services.settings_store import get_ai_config
-from app.core.config import get_settings
-from app.core.auth import get_current_user
-from app.core.database import get_db
-from app.models.database import Network as NetworkORM, User
 
 logger = logging.getLogger(__name__)
 settings = get_settings()

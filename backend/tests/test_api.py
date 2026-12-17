@@ -5,7 +5,9 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.core.config import Settings, get_settings
-from app.models.database import AppSetting, Network as NetworkORM, Node as NodeORM
+from app.models.database import AppSetting
+from app.models.database import Network as NetworkORM
+from app.models.database import Node as NodeORM
 from app.services.ai_engine import GeminiAIProvider, MockAIProvider, OllamaAIProvider, get_ai_provider
 from app.services.settings_store import get_ai_config
 from tests.conftest import create_admin_and_login, register_and_login
