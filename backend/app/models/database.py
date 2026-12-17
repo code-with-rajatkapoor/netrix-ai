@@ -137,6 +137,7 @@ class Network(Base):
     nodes = relationship("Node", back_populates="network", cascade="all, delete-orphan")
     edges = relationship("Edge", back_populates="network", cascade="all, delete-orphan")
     simulations = relationship("Simulation", back_populates="network", cascade="all, delete-orphan")
+    risk_snapshots = relationship("RiskSnapshot", back_populates="network", cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("ix_networks_owner_id", "owner_id"),
@@ -227,6 +228,27 @@ class Simulation(Base):
 
     def __repr__(self):
         return f"<Simulation(id={self.id}, network_id={self.network_id})>"
+
+
+class RiskSnapshot(Base):
+    """Point-in-time risk metrics captured from real dashboard calculations."""
+
+    __tablename__ = "risk_snapshots"
+
+    id = Column(GUID(), primary_key=True, default=uuid.uuid4)
+    network_id = Column(GUID(), ForeignKey("networks.id", ondelete="CASCADE"), nullable=False, index=True)
+    captured_at = Column(Float, nullable=False, default=0.0, index=True)
+    overall_risk_score = Column(Float, nullable=False, default=0.0)
+    network_security_health = Column(Float, nullable=False, default=0.0)
+    critical_risk_assets = Column(Integer, nullable=False, default=0)
+    high_risk_assets = Column(Integer, nullable=False, default=0)
+    total_assets = Column(Integer, nullable=False, default=0)
+    total_connections = Column(Integer, nullable=False, default=0)
+
+    network = relationship("Network", back_populates="risk_snapshots")
+
+    def __repr__(self):
+        return f"<RiskSnapshot(id={self.id}, network_id={self.network_id}, risk={self.overall_risk_score})>"
 
 
 class AppSetting(Base):

@@ -167,6 +167,7 @@ class SimulationCompareResponse(BaseModel):
     before: Dict[str, Any]
     after: Dict[str, Any]
     improvement: Dict[str, Any]
+    node_changes: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AIExplainRequest(BaseModel):
@@ -179,6 +180,21 @@ class AIExplainResponse(BaseModel):
     explanation: str
     sources: List[str] = Field(default_factory=list)
     confidence: float = 0.0
+
+
+class RiskSnapshotPoint(BaseModel):
+    timestamp: float
+    overall_risk_score: float
+    network_security_health: float
+    critical_risk_assets: int
+    high_risk_assets: int
+    total_assets: int = 0
+    total_connections: int = 0
+
+
+class RiskHistoryResponse(BaseModel):
+    network_id: str
+    snapshots: List[RiskSnapshotPoint] = Field(default_factory=list)
 
 
 class DashboardStats(BaseModel):
