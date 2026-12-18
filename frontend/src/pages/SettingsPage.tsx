@@ -49,8 +49,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [autoCalculate, setAutoCalculate] = useState(() => localStorage.getItem('netrix_auto_centrality') !== 'false');
-  const [highlightPaths, setHighlightPaths] = useState(() => localStorage.getItem('netrix_highlight_paths') !== 'false');
   const [showWeights, setShowWeights] = useState(false);
   const [weights, setWeights] = useState<Record<string, number>>({
     vulnerability: 0.30,
@@ -72,14 +70,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
     setOllamaUrl(data.ollama_base_url);
     setOllamaModel(data.ollama_model);
   }, []);
-
-  useEffect(() => {
-    localStorage.setItem('netrix_auto_centrality', String(autoCalculate));
-  }, [autoCalculate]);
-
-  useEffect(() => {
-    localStorage.setItem('netrix_highlight_paths', String(highlightPaths));
-  }, [highlightPaths]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
@@ -371,33 +361,9 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Server className="w-5 h-5" />
-              Network Analysis
+              Risk Analysis
             </h3>
             <div className="bg-card border border-border rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Auto-calculate Centrality</p>
-                  <p className="text-sm text-muted-foreground">Automatically compute graph metrics on network load</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={autoCalculate}
-                  onChange={(e) => setAutoCalculate(e.target.checked)}
-                  className="w-5 h-5 text-primary border-border rounded focus:ring-primary"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Highlight Critical Paths</p>
-                  <p className="text-sm text-muted-foreground">Show attack paths in the network explorer</p>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={highlightPaths}
-                  onChange={(e) => setHighlightPaths(e.target.checked)}
-                  className="w-5 h-5 text-primary border-border rounded focus:ring-primary"
-                />
-              </div>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium">Risk Score Weights</p>
