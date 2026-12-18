@@ -65,7 +65,7 @@ export default function LandingPage({ onOpenDemo, onSignIn }: LandingPageProps) 
           <h2 className="text-2xl font-bold mb-6">How it works in 3 steps</h2>
           <div className="grid gap-6 md:grid-cols-3">
             {[
-              'Load a demo network or import your own CSV or JSON file.',
+              'Load the built-in demo network or pick a sample network.',
               'Netrix AI calculates risk scores, critical paths and weak points.',
               'Review the report, test fixes in the simulator and export a summary.',
             ].map((text, index) => (
