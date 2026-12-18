@@ -180,6 +180,10 @@ class AIExplainResponse(BaseModel):
     explanation: str
     sources: List[str] = Field(default_factory=list)
     confidence: float = 0.0
+    provider: str = "mock"
+    model: Optional[str] = None
+    is_fallback: bool = False
+    notice: str = ""
 
 
 class RiskSnapshotPoint(BaseModel):

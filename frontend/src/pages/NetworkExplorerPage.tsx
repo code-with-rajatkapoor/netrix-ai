@@ -185,7 +185,6 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
     manualPositions.current.set(node.id, { ...node.position });
   }, []);
 
-  // Apply preserved manual positions when nodes are rebuilt (e.g. reload).
   useEffect(() => {
     if (manualPositions.current.size === 0) return;
     setNodes((current) => applyManualPositions(current, manualPositions.current));
@@ -268,7 +267,6 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
       edgeTypes={edgeTypes}
       riskColors={riskColors}
     >
-      {/* Legend */}
       <Panel position="bottom-left" className="!m-3">
         <div className="flex flex-wrap items-center gap-3 bg-background/90 backdrop-blur border border-border rounded-lg px-3 py-2 text-[11px] text-muted-foreground">
           {RISK_ORDER.map((category) => (
@@ -299,7 +297,6 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
 
   return (
     <div className="h-[calc(100vh-10rem)] min-h-[560px] flex flex-col bg-card border border-border rounded-xl overflow-hidden">
-      {/* Toolbar */}
       <div className="p-3 border-b border-border flex flex-wrap gap-2 items-center">
         <div className="relative flex-1 min-w-[180px] max-w-xs">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -391,7 +388,6 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
         </div>
       </div>
 
-      {/* Graph + Details */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0">
         <div className="flex-1 relative min-h-[340px] min-w-0">{graphContent}</div>
 
@@ -434,7 +430,6 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
                   </div>
                 </div>
 
-                {/* Risk level visualization */}
                 <div className="p-3 rounded-lg bg-background/60 border border-border">
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Risk Level</span>

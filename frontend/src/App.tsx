@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Layout } from './components/layout/Layout';
 import LoginPage from './pages/LoginPage';
+import LandingPage from './pages/LandingPage';
+import GuidedTour from './components/GuidedTour';
 import OverviewPage from './pages/OverviewPage';
 import NetworkExplorerPage from './pages/NetworkExplorerPage';
 import AttackPathExplorerPage from './pages/AttackPathExplorerPage';
@@ -14,6 +16,9 @@ import type { AuthUser, Network } from './types';
 
 function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(AUTH_TOKEN_KEY));
+  const [showLanding, setShowLanding] = useState<boolean>(() => !localStorage.getItem(AUTH_TOKEN_KEY));
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [booting, setBooting] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(localStorage.getItem(AUTH_TOKEN_KEY)));
   const [activeTab, setActiveTab] = useState<string>('overview');
@@ -56,6 +61,22 @@ function App() {
     };
   }, [token, handleLogout]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setBooting(false), 450);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setToken(null);
+      setUser(null);
+      setNetwork(null);
+      setShowLanding(true);
+    };
+    window.addEventListener('netrix:session-expired', handleExpired);
+    return () => window.removeEventListener('netrix:session-expired', handleExpired);
+  }, []);
+
   const loadNetwork = useCallback(async () => {
     if (!token || network) return;
 
@@ -96,11 +117,41 @@ function App() {
     return () => clearInterval(interval);
   }, [token]);
 
+  if (booting) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="relative h-12 w-12">
+            <div className="absolute inset-0 rounded-full border-2 border-cyan-500/30" />
+            <div className="absolute inset-0 rounded-full border-2 border-cyan-400 border-t-transparent animate-spin" />
+          </div>
+          <p className="text-sm text-cyan-200">Loading Netrix AI...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!token && showLanding) {
+    return (
+      <LandingPage
+        onOpenDemo={() => {
+          setShowLanding(false);
+          setAuthMode('login');
+        }}
+        onSignIn={() => {
+          setShowLanding(false);
+          setAuthMode('login');
+        }}
+      />
+    );
+  }
+
   if (!token) {
     return (
       <LoginPage
         onAuthenticated={(newToken) => {
           setToken(newToken);
+          setShowLanding(false);
         }}
       />
     );
@@ -151,6 +202,7 @@ function App() {
       onLogout={handleLogout}
     >
       {renderPage()}
+      <GuidedTour activeTab={activeTab} onTabChange={setActiveTab} />
     </Layout>
   );
 }

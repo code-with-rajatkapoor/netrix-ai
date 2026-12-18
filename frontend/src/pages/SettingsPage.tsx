@@ -40,7 +40,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
   const [isDark, setIsDark] = useState(true);
   const [aiProvider, setAiProvider] = useState<AIProviderName>('mock');
   const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('gemini-1.5-flash');
+  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
   const [ollamaModel, setOllamaModel] = useState('llama3.2:3b');
   const [keyConfigured, setKeyConfigured] = useState(false);
@@ -49,6 +49,21 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [autoCalculate, setAutoCalculate] = useState(() => localStorage.getItem('netrix_auto_centrality') !== 'false');
+  const [highlightPaths, setHighlightPaths] = useState(() => localStorage.getItem('netrix_highlight_paths') !== 'false');
+  const [showWeights, setShowWeights] = useState(false);
+  const [weights, setWeights] = useState<Record<string, number>>({
+    vulnerability: 0.30,
+    criticality: 0.25,
+    accessibility: 0.20,
+    privilege: 0.15,
+    impact: 0.10,
+  });
+  const [weightsSaving, setWeightsSaving] = useState(false);
+  const [weightsError, setWeightsError] = useState<string | null>(null);
+  const [weightsSaved, setWeightsSaved] = useState(false);
+  const [testingAi, setTestingAi] = useState(false);
+  const [aiTestResult, setAiTestResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const applySettings = useCallback((data: AISettings) => {
     setAiProvider(data.provider);
@@ -57,6 +72,14 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
     setOllamaUrl(data.ollama_base_url);
     setOllamaModel(data.ollama_model);
   }, []);
+
+  useEffect(() => {
+    localStorage.setItem('netrix_auto_centrality', String(autoCalculate));
+  }, [autoCalculate]);
+
+  useEffect(() => {
+    localStorage.setItem('netrix_highlight_paths', String(highlightPaths));
+  }, [highlightPaths]);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem('theme');
@@ -71,6 +94,9 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
         if (active) {
           applySettings(response.data);
           setLoadError(null);
+          settingsApi.getRiskWeights().then((r) => {
+            if (active) setWeights(r.data);
+          }).catch(() => {});
         }
       })
       .catch((err) => {
@@ -113,9 +139,55 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
     }
   };
 
+  const handleSaveWeights = async () => {
+    setWeightsSaving(true);
+    setWeightsError(null);
+    setWeightsSaved(false);
+    try {
+      const response = await settingsApi.updateRiskWeights(weights);
+      setWeights(response.data);
+      setWeightsSaved(true);
+      setTimeout(() => setWeightsSaved(false), 2500);
+    } catch (err) {
+      setWeightsError(getErrorMessage(err));
+    } finally {
+      setWeightsSaving(false);
+    }
+  };
+
+  const handleResetWeights = async () => {
+    setWeightsSaving(true);
+    setWeightsError(null);
+    try {
+      const response = await settingsApi.resetRiskWeights();
+      setWeights(response.data);
+    } catch (err) {
+      setWeightsError(getErrorMessage(err));
+    } finally {
+      setWeightsSaving(false);
+    }
+  };
+
+  const handleTestAI = async () => {
+    setTestingAi(true);
+    setAiTestResult(null);
+    try {
+      const response = await settingsApi.testAI();
+      setAiTestResult({ ok: response.data.ok, message: response.data.message });
+    } catch (err) {
+      setAiTestResult({ ok: false, message: getErrorMessage(err) });
+    } finally {
+      setTestingAi(false);
+    }
+  };
+
+  const isProductionBuild = import.meta.env.PROD;
+  const availableProviders: AIProviderName[] = isProductionBuild ? ['mock', 'gemini'] : ['mock', 'gemini', 'ollama'];
+
   const aiDisabled = isLoading || Boolean(loadError);
 
   return (
+    <>
     <div className="h-[calc(100vh-10rem)] bg-card border border-border rounded-xl overflow-hidden">
       <div className="p-4 border-b border-border bg-muted/30">
         <div className="flex items-center gap-3">
@@ -131,7 +203,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="max-w-2xl mx-auto space-y-8">
-          {/* Theme Settings */}
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Sun className="w-5 h-5" />
@@ -163,7 +234,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
             </div>
           </section>
 
-          {/* AI Provider Settings */}
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Zap className="w-5 h-5" />
@@ -186,8 +256,8 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
 
               <div>
                 <label className="block text-sm font-medium mb-2">Provider</label>
-                <div className="grid grid-cols-3 gap-3">
-                  {(['mock', 'gemini', 'ollama'] as const).map(provider => (
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {availableProviders.map(provider => (
                     <button
                       key={provider}
                       disabled={aiDisabled}
@@ -203,7 +273,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                       <p className="text-xs text-muted-foreground mt-1">
                         {provider === 'mock' && 'Built-in fallback (no API needed)'}
                         {provider === 'gemini' && 'Google Gemini API'}
-                        {provider === 'ollama' && 'Local Ollama instance'}
+                        {provider === 'ollama' && 'Local Ollama instance (dev only)'}
                       </p>
                     </button>
                   ))}
@@ -235,7 +305,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                       value={geminiModel}
                       disabled={aiDisabled}
                       onChange={e => setGeminiModel(e.target.value)}
-                      placeholder="gemini-1.5-flash"
+                      placeholder="gemini-2.5-flash"
                       className="w-full px-4 py-2 bg-background border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent disabled:opacity-60"
                     />
                   </div>
@@ -274,6 +344,21 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                 </div>
               )}
 
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  onClick={handleTestAI}
+                  disabled={testingAi || aiDisabled}
+                  className="px-3 py-2 text-sm border border-border rounded-lg hover:bg-accent transition-colors disabled:opacity-50"
+                >
+                  {testingAi ? 'Testing...' : 'Test AI connection'}
+                </button>
+                {aiTestResult && (
+                  <span className={cn('text-sm', aiTestResult.ok ? 'text-green-600' : 'text-red-500')}>
+                    {aiTestResult.message}
+                  </span>
+                )}
+              </div>
+
               {error && (
                 <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 text-red-500 text-sm">
                   <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
@@ -283,7 +368,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
             </div>
           </section>
 
-          {/* Network Settings */}
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Server className="w-5 h-5" />
@@ -295,26 +379,40 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                   <p className="font-medium">Auto-calculate Centrality</p>
                   <p className="text-sm text-muted-foreground">Automatically compute graph metrics on network load</p>
                 </div>
-                <input type="checkbox" defaultChecked className="w-5 h-5 text-primary border-border rounded focus:ring-primary" />
+                <input
+                  type="checkbox"
+                  checked={autoCalculate}
+                  onChange={(e) => setAutoCalculate(e.target.checked)}
+                  className="w-5 h-5 text-primary border-border rounded focus:ring-primary"
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium">Highlight Critical Paths</p>
                   <p className="text-sm text-muted-foreground">Show attack paths in the network explorer</p>
                 </div>
-                <input type="checkbox" defaultChecked className="w-5 h-5 text-primary border-border rounded focus:ring-primary" />
+                <input
+                  type="checkbox"
+                  checked={highlightPaths}
+                  onChange={(e) => setHighlightPaths(e.target.checked)}
+                  className="w-5 h-5 text-primary border-border rounded focus:ring-primary"
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-medium">Risk Score Weights</p>
-                  <p className="text-sm text-muted-foreground">Customize risk scoring algorithm weights</p>
+                  <p className="text-sm text-muted-foreground">Customize how risk scores are calculated</p>
                 </div>
-                <button className="px-3 py-1.5 text-sm border border-border rounded hover:bg-accent transition-colors">Configure</button>
+                <button
+                  onClick={() => setShowWeights(true)}
+                  className="px-3 py-1.5 text-sm border border-border rounded hover:bg-accent transition-colors"
+                >
+                  Configure
+                </button>
               </div>
             </div>
           </section>
 
-          {/* About */}
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Database className="w-5 h-5" />
@@ -355,7 +453,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
             </div>
           </section>
 
-          {/* Save Button */}
           <div className="flex justify-end pt-4 border-t border-border">
             <button
               onClick={handleSave}
@@ -370,5 +467,51 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
         </div>
       </div>
     </div>
+    {showWeights && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-2xl">
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-lg font-semibold">Risk Score Weights</h3>
+            <button onClick={() => setShowWeights(false)} className="text-sm text-muted-foreground hover:text-foreground">Close</button>
+          </div>
+          <p className="mb-4 text-sm text-muted-foreground">Weights must add up to 1.0 (100%).</p>
+          <div className="space-y-3">
+            {Object.keys(weights).map((key) => (
+              <div key={key} className="flex items-center gap-3">
+                <label className="w-32 text-sm capitalize">{key}</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={weights[key]}
+                  onChange={(e) => setWeights((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+                  className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
+                />
+              </div>
+            ))}
+          </div>
+          {weightsError && <p className="mt-3 text-sm text-red-500">{weightsError}</p>}
+          {weightsSaved && <p className="mt-3 text-sm text-green-600">Weights saved.</p>}
+          <div className="mt-5 flex justify-between">
+            <button
+              onClick={handleResetWeights}
+              disabled={weightsSaving}
+              className="rounded-lg border border-border px-4 py-2 text-sm hover:bg-accent disabled:opacity-50"
+            >
+              Reset defaults
+            </button>
+            <button
+              onClick={handleSaveWeights}
+              disabled={weightsSaving}
+              className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+            >
+              {weightsSaving ? 'Saving...' : 'Save weights'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+  </>
   );
 }

@@ -14,6 +14,14 @@ from app.models.network import (
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_RISK_WEIGHTS: Dict[str, float] = {
+    "vulnerability": 0.30,
+    "criticality": 0.25,
+    "accessibility": 0.20,
+    "privilege": 0.15,
+    "impact": 0.10,
+}
+
 
 class GraphEngine:
     """Core mathematical engine for network graph analysis using NetworkX."""
@@ -122,14 +130,23 @@ class GraphEngine:
         custom_weights: Optional[Dict[str, float]] = None,
     ) -> Tuple[float, RiskCategory, Dict[str, float]]:
         """Calculate explainable risk score for a node."""
-        # Default weights (configurable)
-        weights = custom_weights or {
-            "vulnerability": 0.30,
-            "criticality": 0.25,
-            "accessibility": 0.20,
-            "privilege": 0.15,
-            "impact": 0.10,
-        }
+        # Default weights (configurable through Settings). Normalize to a sum
+        # of 1 so scores always stay on the 0-100 scale.
+        weights = dict(DEFAULT_RISK_WEIGHTS)
+        if custom_weights:
+            for key in DEFAULT_RISK_WEIGHTS:
+                if key in custom_weights:
+                    try:
+                        value = float(custom_weights[key])
+                    except (TypeError, ValueError):
+                        continue
+                    if value >= 0:
+                        weights[key] = value
+        weight_sum = sum(weights.values())
+        if weight_sum > 0:
+            weights = {key: value / weight_sum for key, value in weights.items()}
+        else:
+            weights = dict(DEFAULT_RISK_WEIGHTS)
 
         # Normalize centrality to 0-100 scale
         degree_norm = centrality.degree_centrality.get(node.id, 0.0) * 100
@@ -389,17 +406,17 @@ class GraphEngine:
         return updated_network
 
     def compare_networks(
-        self, original: Network, modified: Network
+        self, original: Network, modified: Network, custom_weights: Optional[Dict[str, float]] = None
     ) -> SimulationCompareResponse:
         """Compare two network states before and after simulation."""
         # Rebuild graphs for both
         self.build_graph(original)
         orig_centrality = self.calculate_centrality()
-        orig_with_risk = self.update_all_risk_scores(original, orig_centrality)
+        orig_with_risk = self.update_all_risk_scores(original, orig_centrality, custom_weights)
 
         self.build_graph(modified)
         mod_centrality = self.calculate_centrality()
-        mod_with_risk = self.update_all_risk_scores(modified, mod_centrality)
+        mod_with_risk = self.update_all_risk_scores(modified, mod_centrality, custom_weights)
 
         # Calculate attack paths for both (using a default entry/target if available)
         orig_paths = 0

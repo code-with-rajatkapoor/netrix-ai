@@ -4,12 +4,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth_routes import ensure_role_bootstrap
 from app.api.auth_routes import router as auth_router
 from app.api.routes import public_router as api_public_router
 from app.api.routes import router as api_router
 from app.api.settings_routes import router as settings_router
 from app.core.config import get_settings
-from app.core.database import init_db
+from app.core.database import SessionLocal, init_db
 
 settings = get_settings()
 
@@ -28,6 +29,11 @@ async def lifespan(app: FastAPI):
     logger.info(f"AI Provider: {settings.ai_provider}")
     # Initialize database
     init_db()
+    db = SessionLocal()
+    try:
+        ensure_role_bootstrap(db)
+    finally:
+        db.close()
     logger.info("Database initialized")
     yield
     logger.info("Shutting down Netrix AI Backend")

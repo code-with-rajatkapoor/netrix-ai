@@ -26,6 +26,7 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDemoLoading, setIsDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -52,9 +53,25 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
     }
   };
 
+  const handleDemo = async () => {
+    setError(null);
+    setIsDemoLoading(true);
+    try {
+      const response = await authApi.demo();
+      const token = response.data.access_token;
+      localStorage.setItem(AUTH_TOKEN_KEY, token);
+      onAuthenticated(token);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setIsDemoLoading(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-background text-foreground flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(34,211,238,0.18),_transparent_45%),radial-gradient(circle_at_bottom,_rgba(59,130,246,0.16),_transparent_40%)]" />
+      <div className="w-full max-w-md relative z-10">
         <div className="flex items-center justify-center gap-3 mb-6">
           <div className="w-11 h-11 rounded-xl bg-primary flex items-center justify-center">
             <GitBranch className="w-6 h-6 text-primary-foreground" />
@@ -65,7 +82,7 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
           </div>
         </div>
 
-        <div className="bg-card border border-border rounded-xl p-6 shadow-lg">
+        <div className="bg-slate-900/80 backdrop-blur border border-cyan-500/20 rounded-2xl p-6 shadow-2xl">
           <div className="grid grid-cols-2 gap-2 p-1 bg-muted rounded-lg mb-5">
             <button
               type="button"
@@ -86,6 +103,16 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
               Create Account
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={handleDemo}
+            disabled={isDemoLoading || isSubmitting}
+            className="w-full mb-4 py-2.5 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-100 font-medium hover:bg-cyan-500/25 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {isDemoLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+            Try Demo Network
+          </button>
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
@@ -140,7 +167,7 @@ export default function LoginPage({ onAuthenticated }: LoginPageProps) {
 
             {mode === 'register' && (
               <p className="text-xs text-muted-foreground">
-                New accounts get viewer access. An administrator can raise your role later.
+                The first account becomes an administrator. Later accounts can analyse networks and configure AI settings.
               </p>
             )}
 

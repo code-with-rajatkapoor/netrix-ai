@@ -1,253 +1,82 @@
 # Netrix AI
 
-**AI-Powered Mathematical Cybersecurity & Attack Path Intelligence Platform**
-
-> "Connecting Networks. Predicting Risks."
-
-## Overview
-
-Netrix AI is a cybersecurity intelligence platform that represents computer networks as mathematical graphs and analyzes their structure to identify risky connections, vulnerable nodes, and potential attack paths. Built with a focus on mathematical rigor, explainable AI, and defensive security.
+Netrix AI is a cybersecurity risk analysis platform. It maps a network, scores each asset, finds likely attack paths, and explains the results in plain language.
 
 ## Features
 
-### Core Analysis Engine
-- **Graph Theory Algorithms**: Degree, Betweenness, Closeness, Eigenvector centrality
-- **Attack Path Analysis**: Weighted shortest paths (Dijkstra) between entry points and critical assets
-- **Risk Scoring Model**: Weighted formula (Vulnerability 30%, Criticality 25%, Accessibility 20%, Privilege 15%, Impact 10%)
-- **Defensive Simulation**: Apply controls (isolation, permission reduction, firewall, hardening) with before/after comparison
-- **Network Resilience**: Bridge detection, articulation points, single points of failure
+- Network graph explorer with risk-colored nodes and edges.
+- Risk scoring with editable weights.
+- Attack path explorer and simulator.
+- Risk analytics, history and recommendations.
+- AI explanations and report generation with Gemini or a built-in fallback.
+- CSV and JSON network import with validation and templates.
+- Built-in sample networks: small office, cloud startup and retail branch.
+- Role-based accounts: admin, analyst and viewer.
+- Printable security report export.
+- Guided demo tour and plain-language metric helpers.
 
-### AI Intelligence
-- **Explainable AI**: Natural language explanations referencing actual mathematical metrics
-- **Risk Explanations**: Why specific nodes are high-risk with metric breakdowns
-- **Attack Path Summaries**: Human-readable path descriptions with defensive recommendations
-- **Simulation Comparisons**: Before/after analysis with risk reduction percentages
-- **Report Generation**: Professional security assessment reports
+## Architecture
 
-### Interactive Visualization
-- **Network Explorer**: Interactive React Flow graph with filtering, search, and node details
-- **Risk Analytics**: Centrality bar charts, risk vs centrality scatter plots, correlation tables
-- **Attack Path Simulator**: Entry/target selection, path visualization, defensive controls
-- **Dashboard**: Real-time stats, risk distribution, asset categories, health metrics
+- Backend: FastAPI, SQLAlchemy, PostgreSQL, NetworkX, Alembic.
+- Frontend: React, TypeScript, Vite, Tailwind CSS, React Flow, Recharts.
+- Deployed on Render from the `main` branch.
 
-## Tech Stack
+## Local setup
 
-| Layer | Technology |
-|-------|------------|
-| **Backend** | FastAPI, Python 3.12, SQLAlchemy 2.0, Alembic |
-| **Database** | PostgreSQL (production), SQLite (dev) |
-| **Graph Engine** | NetworkX 3.3 |
-| **AI/ML** | Google Gemini, Ollama (local), Mock provider |
-| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS |
-| **Graph Viz** | React Flow 11 |
-| **Charts** | Recharts |
-| **Auth** | JWT (HS256), bcrypt, RBAC |
-| **Deployment** | Docker, Docker Compose, GitHub Actions |
+Backend:
 
-## Quick Start
-
-### Prerequisites
-- Docker & Docker Compose
-- Node.js 20+ (for frontend development)
-- Python 3.12+ (for backend development)
-
-### Using Docker Compose (Recommended)
-
-```bash
-# Clone the repository
-git clone https://github.com/code-with-rajatkapoor/netrix-ai.git
-cd netrix-ai
-
-# Copy environment file and configure
-cp .env.example .env
-# Edit .env with your values
-
-# Start all services
-docker-compose up -d
-
-# Access the application
-# Frontend: http://localhost
-# Backend API: http://localhost:8000
-# API Docs: http://localhost:8000/docs
-```
-
-### Local Development
-
-#### Backend
 ```bash
 cd backend
-python -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-
-# Set up database
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
 cp .env.example .env
-# Edit .env with your DATABASE_URL
-
-# Run migrations
-alembic upgrade head
-
-# Start server
-python -m app.main
+.venv/bin/alembic upgrade head
+.venv/bin/python -m app.main
 ```
 
-#### Frontend
+Frontend:
+
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-## API Endpoints
+## Gemini API key setup
 
-### Authentication
-- `POST /api/auth/register` - Register new user
-- `POST /api/auth/login` - Login, returns JWT
-- `GET /api/auth/me` - Current user info
-- `POST /api/auth/create-admin` - Create first admin (idempotent)
-- `GET /api/auth/users` - List users (admin)
-- `PATCH /api/auth/users/{id}/role` - Update role (admin)
-- `PATCH /api/auth/users/{id}/deactivate` - Deactivate user (admin)
+1. Create a key in Google AI Studio.
+2. Sign in to Netrix AI.
+3. Open Settings.
+4. Choose Gemini as the AI provider.
+5. Paste the key and save.
+6. Use Test AI connection to confirm it works.
 
-### Network Analysis
-- `GET /api/dashboard` - Dashboard statistics
-- `GET /api/network` - Full network data
-- `POST /api/network/load-demo` - Load demo network
-- `GET /api/network/{id}/metrics` - Centrality metrics
-- `POST /api/analysis/centrality` - Calculate centrality
-- `POST /api/analysis/attack-path` - Find attack paths
-- `POST /api/analysis/risk` - Calculate node risk score
+The key is stored on the server and is never returned to the browser. If no key is set, Netrix AI uses the built-in provider and clearly marks the output as non-AI.
 
-### Simulation
-- `POST /api/simulation/apply-control` - Apply defensive control
-- `POST /api/simulation/compare` - Compare before/after
+## Demo walkthrough
 
-### AI Intelligence
-- `POST /api/ai/explain` - AI explanation with context
-- `POST /api/reports/generate` - Generate security report
+1. Open the demo and click Try Demo.
+2. Read the Overview page for the overall risk score.
+3. Open Network Explorer and click a high-risk node.
+4. Open Attack Path Explorer and review the top path.
+5. Open Risk Analytics for trends and recommendations.
+6. Open Reports and export a printable report.
 
-## Project Structure
+## Tests
 
-```
-netrix-ai/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── routes.py          # Analysis endpoints
-│   │   │   └── auth_routes.py     # Auth endpoints
-│   │   ├── core/
-│   │   │   ├── config.py          # Settings
-│   │   │   ├── database.py        # DB session
-│   │   │   ├── auth.py            # JWT, password hashing, RBAC
-│   │   │   └── database.py        # DB init
-│   │   ├── models/
-│   │   │   ├── database.py        # SQLAlchemy models
-│   │   │   └── network.py         # Pydantic models
-│   │   ├── services/
-│   │   │   ├── graph_engine.py    # NetworkX algorithms
-│   │   │   └── ai_engine.py       # AI providers
-│   │   └── main.py                # FastAPI app
-│   ├── alembic/                   # Migrations
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   └── layout/            # Sidebar, Header, Layout
-│   │   ├── pages/
-│   │   │   ├── OverviewPage.tsx
-│   │   │   ├── NetworkExplorerPage.tsx
-│   │   │   ├── AttackPathSimulatorPage.tsx
-│   │   │   ├── RiskAnalyticsPage.tsx
-│   │   │   ├── AIIntelligencePage.tsx
-│   │   │   ├── ReportsPage.tsx
-│   │   │   └── SettingsPage.tsx
-│   │   ├── api/client.ts          # Axios client
-│   │   ├── components/GraphView.tsx
-│   │   ├── types/index.ts
-│   │   ├── utils/helpers.ts
-│   │   └── constants.tsx
-│   ├── Dockerfile
-│   └── nginx.conf
-├── docker-compose.yml
-├── .github/workflows/ci.yml
-└── .env.example
-```
-
-## Configuration
-
-### Environment Variables
-
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `DATABASE_URL` | PostgreSQL connection string | `sqlite:///./netrix_ai.db` |
-| `SECRET_KEY` | JWT signing key (min 32 chars) | **Required** |
-| `AI_PROVIDER` | `mock`, `gemini`, `ollama` | `mock` |
-| `GEMINI_API_KEY` | Google Gemini API key | - |
-| `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
-| `OLLAMA_MODEL` | Ollama model name | `llama3.2:3b` |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | JWT expiration | `30` |
-
-### AI Providers
-- **Mock** (default): Built-in explanations, no API key needed
-- **Gemini**: Google's Gemini API, requires `GEMINI_API_KEY`
-- **Ollama**: Local LLM, requires Ollama server running
-
-## Demo Network
-
-The platform includes a synthetic enterprise network with 21 nodes and 32 connections featuring intentional security weaknesses:
-- Overly connected workstation (WS-Eng-01)
-- Insufficiently segmented server (SRV-App-01)
-- Unnecessarily exposed database (DB-Prod-01)
-- Admin account with excessive permissions (Admin-Root)
-- Critical infrastructure with weak protection (SCADA-Main)
-
-## Testing
+Backend:
 
 ```bash
-# Backend
 cd backend
-python -m pytest tests/ -v
-
-# Frontend
-cd frontend
-npm run test
+pytest tests/ -q
+ruff check app/ tests/
 ```
 
-## Deployment
+Frontend:
 
-### Production Checklist
-- [ ] Set strong `SECRET_KEY` (32+ random chars)
-- [ ] Configure PostgreSQL with SSL
-- [ ] Set `ENVIRONMENT=production`
-- [ ] Configure reverse proxy (nginx/traefik) with SSL
-- [ ] Set up database backups
-- [ ] Configure monitoring (Prometheus/Grafana)
-- [ ] Set up log aggregation
-- [ ] Configure rate limiting
-- [ ] Enable CORS for production domains only
-
-### Docker Production
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+cd frontend
+npm run typecheck
+npm run lint
+npm run build
 ```
-
-## Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-## License
-
-MIT License - see LICENSE file for details.
-
-## Acknowledgments
-
-- NetworkX for graph algorithms
-- React Flow for graph visualization
-- Recharts for data visualization
-- FastAPI for the excellent framework
-- Tailwind CSS for styling

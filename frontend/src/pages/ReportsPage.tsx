@@ -24,6 +24,7 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [generatedAt, setGeneratedAt] = useState<Date | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const generateReport = async () => {
     if (!network) return;
@@ -56,6 +57,61 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
     URL.revokeObjectURL(url);
   };
 
+  const exportPrintableReport = async () => {
+    if (!network) return;
+    setIsExporting(true);
+    try {
+      const response = await networkApi.exportReport(networkId);
+      const data = response.data;
+      const critical = (data.critical_assets || []).slice(0, 8);
+      const paths = (data.attack_paths || []).slice(0, 5);
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Netrix AI Security Report</title>
+<style>
+body { font-family: Arial, sans-serif; margin: 32px; color: #0f172a; }
+h1 { color: #0891b2; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; font-size: 12px; }
+th { background: #f1f5f9; }
+.card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin: 12px 0; }
+</style>
+</head>
+<body>
+<h1>Netrix AI Security Assessment Report</h1>
+<p><strong>Network:</strong> ${data.network?.name || ''}</p>
+<p><strong>Generated:</strong> ${new Date(data.generated_at * 1000).toLocaleString()}</p>
+<div class="card"><strong>Total assets:</strong> ${data.stats?.total_assets || 0} &nbsp; <strong>Connections:</strong> ${data.stats?.total_connections || 0} &nbsp; <strong>Overall risk:</strong> ${(data.stats?.overall_risk_score || 0).toFixed(1)}/100</div>
+<h2>Most critical assets</h2>
+<table><thead><tr><th>Name</th><th>Type</th><th>Risk score</th></tr></thead><tbody>
+${critical.map((a: any) => `<tr><td>${a.name}</td><td>${a.type || a.node_type || ''}</td><td>${Number(a.risk_score).toFixed(1)}</td></tr>`).join('')}
+</tbody></table>
+<h2>Top attack paths</h2>
+${paths.map((p: any, i: number) => `<div class="card"><strong>Path ${i + 1}</strong> (cost ${Number(p.cost).toFixed(2)})<br/>${(p.nodes || []).map((n: any) => n.name).join(' → ')}</div>`).join('')}
+<h2>Risk history</h2>
+<p>${(data.risk_history || []).length} stored snapshots. Latest score: ${Number((data.risk_history || []).slice(-1)[0]?.overall_risk_score || 0).toFixed(1)}.</p>
+<h2>Recommendations</h2>
+<ul>${(data.recommendations || []).map((r: string) => `<li>${r}</li>`).join('')}</ul>
+<p style="font-size:11px;color:#64748b;margin-top:24px">All findings are based on simulated mathematical analysis. Not a substitute for professional penetration testing.</p>
+</body>
+</html>`;
+      const win = window.open('', '_blank');
+      if (win) {
+        win.document.write(html);
+        win.document.close();
+        win.focus();
+        win.print();
+      }
+    } catch (err) {
+      console.error('Export failed:', err);
+      setError('Failed to export report.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const copyReport = () => {
     if (!report) return;
     navigator.clipboard.writeText(report);
@@ -67,7 +123,6 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
 
   return (
     <div className="h-[calc(100vh-10rem)] bg-card border border-border rounded-xl overflow-hidden flex flex-col">
-      {/* Header */}
       <div className="p-4 border-b border-border bg-muted/30">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -97,6 +152,14 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
                 </>
               )}
             </button>
+            <button
+              onClick={exportPrintableReport}
+              disabled={isExporting || !network}
+              className="px-3 py-2 border border-border rounded-lg text-sm hover:bg-accent transition-colors flex items-center gap-1"
+            >
+              {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Export PDF
+            </button>
             {report && (
               <div className="flex gap-2">
                 <button
@@ -119,7 +182,6 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
         </div>
       </div>
 
-      {/* Summary Cards */}
       {network && (
         <div className="px-4 py-3 border-b border-border grid grid-cols-2 md:grid-cols-4 gap-3 bg-muted/30">
           <div className="p-3 bg-card border border-border rounded-lg">
@@ -169,7 +231,6 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
         </div>
       )}
 
-      {/* Report Content */}
       <div className="flex-1 overflow-y-auto p-6">
         {error && (
           <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg flex items-center gap-3 text-red-700 dark:text-red-300">
@@ -218,7 +279,6 @@ export default function ReportsPage({ networkId, network }: ReportsProps) {
         )}
       </div>
 
-      {/* Footer */}
       <div className="p-4 border-t border-border bg-muted/30 text-center text-sm text-muted-foreground">
         <p>Netrix AI Security Assessment Report Generator</p>
         <p className="mt-1">All findings are based on simulated mathematical analysis. Not a substitute for professional penetration testing.</p>

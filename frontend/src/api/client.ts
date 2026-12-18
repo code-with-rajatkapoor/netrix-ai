@@ -32,6 +32,17 @@ const api = axios.create({
   },
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401) {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+      window.dispatchEvent(new CustomEvent('netrix:session-expired'));
+    }
+    return Promise.reject(error);
+  }
+);
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(AUTH_TOKEN_KEY);
   if (token) {
@@ -68,6 +79,8 @@ export const authApi = {
     ),
 
   me: () => api.get<AuthUser>('/auth/me'),
+
+  demo: () => api.post<LoginResponse>('/auth/demo'),
 };
 
 export const settingsApi = {
@@ -75,6 +88,15 @@ export const settingsApi = {
 
   updateAI: (payload: AISettingsUpdate) =>
     api.put<AISettings>('/settings/ai', payload),
+
+  testAI: () => api.post<{ ok: boolean; provider: string; model?: string; message: string }>('/settings/ai/test'),
+
+  getRiskWeights: () => api.get<Record<string, number>>('/settings/risk-weights'),
+
+  updateRiskWeights: (weights: Record<string, number>) =>
+    api.put<Record<string, number>>('/settings/risk-weights', weights),
+
+  resetRiskWeights: () => api.post<Record<string, number>>('/settings/risk-weights/reset'),
 };
 
 export const networkApi = {
@@ -88,6 +110,26 @@ export const networkApi = {
 
   loadDemo: () =>
     api.post<Network>('/network/load-demo'),
+
+  listSamples: () => api.get<Array<{ id: string; name: string; description: string; node_count: number; edge_count: number }>>('/network/samples'),
+
+  loadSample: (sampleId: string) =>
+    api.post<Network>(`/network/samples/${sampleId}`),
+
+  importPreview: (formData: FormData) =>
+    api.post<{ valid: boolean; errors: string[]; warnings: string[]; summary?: { node_count: number; edge_count: number; overall_risk_score: number }; network?: Network }>('/network/import/preview', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
+  importNetwork: (formData: FormData) =>
+    api.post<Network>('/network/import', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }),
+
+  deleteNetwork: (networkId: string) => api.delete(`/network/${networkId}`),
+
+  exportReport: (networkId: string) =>
+    api.get<{ network: Network; stats: any; critical_assets: any[]; attack_paths: any[]; path_entry: any; path_target: any; risk_history: any[]; recommendations: string[]; risk_weights: Record<string, number>; generated_at: number }>(`/reports/export`, { params: { network_id: networkId } }),
 
   getMetrics: (networkId: string) =>
     api.get<CentralityMetrics>(`/network/${networkId}/metrics`),

@@ -54,13 +54,19 @@ def test_invalid_token_is_rejected(client):
     assert response.status_code == 401
 
 
-def test_register_forces_viewer_role(client):
+def test_register_first_user_is_admin_then_analyst(client):
     token, body = register_and_login(client, role="admin")
-    assert body["role"] == "viewer"
+    assert body["role"] == "admin"
 
     me = client.get("/api/auth/me", headers=auth_headers(token))
     assert me.status_code == 200
-    assert me.json()["role"] == "viewer"
+    assert me.json()["role"] == "admin"
+
+    second_token, second_body = register_and_login(client, email="second@example.com")
+    assert second_body["role"] == "analyst"
+    me = client.get("/api/auth/me", headers=auth_headers(second_token))
+    assert me.status_code == 200
+    assert me.json()["role"] == "analyst"
 
 
 def test_create_admin_and_me(client):
@@ -300,18 +306,40 @@ def test_ai_explain_and_report_generation(client):
     assert "Netrix AI Security Assessment Report" in report.json()["report"]
 
 
-def test_ai_settings_are_admin_only(client):
-    viewer_token, _ = register_and_login(client)
-    viewer_get = client.get("/api/settings/ai", headers=auth_headers(viewer_token))
+def test_ai_settings_analyst_can_save_viewer_cannot(client):
+    admin_token = create_admin_and_login(client)
+    analyst_token, analyst = register_and_login(client, email="analyst@example.com")
+    assert analyst["role"] == "analyst"
+
+    # Analysts can read and save AI settings, including a Gemini key.
+    analyst_get = client.get("/api/settings/ai", headers=auth_headers(analyst_token))
+    assert analyst_get.status_code == 200
+    analyst_put = client.put(
+        "/api/settings/ai",
+        json={"provider": "gemini", "gemini_api_key": "test-key", "gemini_model": "gemini-2.5-flash"},
+        headers=auth_headers(analyst_token),
+    )
+    assert analyst_put.status_code == 200, analyst_put.text
+
+    # An admin can demote the analyst to viewer. Viewers can read settings but cannot save.
+    users = client.get("/api/auth/users", headers=auth_headers(admin_token)).json()
+    analyst_id = next(u["id"] for u in users if u["email"] == "analyst@example.com")
+    demote = client.patch(
+        f"/api/auth/users/{analyst_id}/role",
+        params={"role": "viewer"},
+        headers=auth_headers(admin_token),
+    )
+    assert demote.status_code == 200, demote.text
+
+    viewer_get = client.get("/api/settings/ai", headers=auth_headers(analyst_token))
     viewer_put = client.put(
         "/api/settings/ai",
         json={"provider": "mock"},
-        headers=auth_headers(viewer_token),
+        headers=auth_headers(analyst_token),
     )
-    assert viewer_get.status_code == 403
+    assert viewer_get.status_code == 200
     assert viewer_put.status_code == 403
 
-    admin_token = create_admin_and_login(client)
     admin_get = client.get("/api/settings/ai", headers=auth_headers(admin_token))
     assert admin_get.status_code == 200
 

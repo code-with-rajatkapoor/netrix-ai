@@ -136,10 +136,8 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
       const dashboardData = dashboardRes.data;
       setStats(dashboardData);
       setLastUpdated(new Date());
-      // Re-read stored snapshots after the dashboard calculation recorded one.
       setHistoryRefreshKey((key) => key + 1);
 
-      // Find most critical node from network data
       const networkData = networkRes.data;
       if (networkData.nodes.length > 0) {
         const criticalNode = networkData.nodes.reduce((max, node) => 
@@ -148,7 +146,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         setMostCriticalNode(criticalNode);
       }
 
-      // Fetch attack paths for overview (using most critical as target, first workstation as entry)
       const workstations = networkData.nodes.filter(n => n.node_type === 'workstation');
       const criticalNodes = networkData.nodes.filter(n => n.risk_category === 'critical' || n.risk_category === 'high');
       if (workstations.length > 0 && criticalNodes.length > 0) {
@@ -181,12 +178,10 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
     }
   }, [networkId, onNetworkLoad]);
 
-  // Initial load
   useEffect(() => {
     fetchDashboard(true);
   }, [fetchDashboard]);
 
-  // Auto-refresh every 30 seconds
   useEffect(() => {
     refreshIntervalRef.current = setInterval(() => {
       fetchDashboard(false);
@@ -199,7 +194,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
     };
   }, [fetchDashboard]);
 
-  // Cleanup on unmount
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -212,7 +206,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
 
   const handleRefresh = () => fetchDashboard(false);
 
-  // Format last updated time
   const formatLastUpdated = (date: Date | null) => {
     if (!date) return 'Never';
     const now = Date.now();
@@ -222,7 +215,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
     return date.toLocaleTimeString();
   };
 
-  // Prepare risk distribution data for donut chart
   const riskData = stats ? RISK_CHART_ORDER
     .map(key => ({
       name: RISK_CATEGORY_LABELS[key],
@@ -232,7 +224,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
     }))
     .filter(d => d.value > 0) : [];
 
-  // Prepare node category data for horizontal bar chart
   const categoryData = stats 
     ? Object.entries(stats.node_category_distribution)
         .filter(([, v]) => v > 0)
@@ -243,7 +234,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         .sort((a, b) => b.value - a.value)
     : [];
 
-  // Prepare historical trend data from genuine backend snapshots
   const trendData = historicalData.map((point, index) => ({
     ...point,
     time: new Date(point.timestamp * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -254,7 +244,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
   }));
   const latestSnapshot = trendData.length > 0 ? trendData[trendData.length - 1] : null;
 
-  // Risk score interpretation
   const getRiskInterpretation = (score: number) => {
     if (score >= 75) return { label: 'Critical', color: 'text-red-500', bg: 'bg-red-500/10', desc: 'Immediate action required' };
     if (score >= 50) return { label: 'High', color: 'text-amber-500', bg: 'bg-amber-500/10', desc: 'Priority remediation needed' };
@@ -262,7 +251,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
     return { label: 'Low', color: 'text-green-500', bg: 'bg-green-500/10', desc: 'Acceptable risk level' };
   };
 
-  // Health interpretation (higher is better)
   const getHealthInterpretation = (health: number) => {
     if (health >= 80) return { label: 'Excellent', color: 'text-green-500', desc: 'Strong security posture' };
     if (health >= 60) return { label: 'Good', color: 'text-blue-500', desc: 'Minor improvements needed' };
@@ -316,7 +304,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
 
   return (
     <div className="space-y-6 min-h-[calc(100vh-10rem)]">
-      {/* Header with Refresh & Timestamp */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground">Security Dashboard</h1>
@@ -345,7 +332,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         </div>
       </div>
 
-      {/* 6 Stat Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatCard
           title="Total Assets"
@@ -401,9 +387,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         />
       </div>
 
-      {/* Most Critical Node Card + Risk Distribution Donut */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Most Critical Node Card - Full Width on Mobile, 2/3 on Desktop */}
         <div className="lg:col-span-2 xl:col-span-2">
           <div className="bg-card border border-border rounded-xl p-5">
             <div className="flex items-center justify-between mb-4">
@@ -419,7 +403,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
               {mostCriticalNode && (
                 <button
                   onClick={() => {
-                    // Navigate to Network Explorer with node selected
                     const url = `/explorer?node_id=${mostCriticalNode.id}`;
                     window.location.href = url;
                   }}
@@ -496,7 +479,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
           </div>
         </div>
 
-        {/* Risk Distribution Donut Chart */}
         <div className="lg:col-span-1 xl:col-span-1">
           <div className="bg-card border border-border rounded-xl p-5 h-full">
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
@@ -563,9 +545,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         </div>
       </div>
 
-      {/* Charts Row 2: Node Categories (Horizontal Bar) + Historical Trend (Line) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Node Categories Horizontal Bar Chart */}
         <div className="bg-card border border-border rounded-xl p-5">
           <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
             <Database className="w-5 h-5 text-blue-500" />
@@ -618,7 +598,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
           </div>
         </div>
 
-        {/* Historical Risk Trend Line Chart */}
         <div className="bg-card border border-border rounded-xl p-5">
           <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
             <LineChart className="w-5 h-5 text-green-500" />
@@ -730,7 +709,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         </div>
       </div>
 
-      {/* Attack Path Overview */}
       <div className="bg-card border border-border rounded-xl p-5">
         <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
           <Zap className="w-5 h-5 text-amber-500" />
@@ -811,7 +789,6 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
         )}
       </div>
 
-      {/* Explanation Cards: Risk Score vs Health */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-card border border-border rounded-xl p-5">
           <div className="flex items-center gap-3 mb-3">
