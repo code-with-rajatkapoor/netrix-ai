@@ -144,9 +144,20 @@ function App() {
   if (!token && showLanding) {
     return (
       <LandingPage
-        onOpenDemo={() => {
-          setShowLanding(false);
-          setAuthMode('login');
+        onOpenDemo={async () => {
+          setBooting(true);
+          try {
+            const response = await authApi.demo();
+            localStorage.setItem(AUTH_TOKEN_KEY, response.data.access_token);
+            setAuthMode('login');
+            setShowLanding(false);
+            setToken(response.data.access_token);
+          } catch {
+            setShowLanding(false);
+            setAuthMode('login');
+          } finally {
+            setBooting(false);
+          }
         }}
         onSignIn={() => {
           setShowLanding(false);

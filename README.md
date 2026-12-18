@@ -13,7 +13,7 @@ Netrix AI is a cybersecurity risk analysis platform. It maps a network, scores e
 - Built-in sample networks: small office, cloud startup and retail branch.
 - Role-based accounts: admin, analyst and viewer.
 - Printable security report export.
-- Guided demo tour and plain-language metric helpers.
+- Guided demo tour.
 
 ## Architecture
 
@@ -55,7 +55,7 @@ The key is stored on the server and is never returned to the browser. If no key 
 
 ## Demo walkthrough
 
-1. Open the demo and click Try Demo.
+1. Click Open Demo on the landing page.
 2. Read the Overview page for the overall risk score.
 3. Open Network Explorer and click a high-risk node.
 4. Open Attack Path Explorer and review the top path.
