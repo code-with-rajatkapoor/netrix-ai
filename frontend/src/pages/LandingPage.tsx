@@ -4,9 +4,10 @@ import { GitBranch, Shield, Route, BarChart3, Bot, FileText, ArrowRight, CheckCi
 interface LandingPageProps {
   onOpenDemo: () => void;
   onSignIn: () => void;
+  onCreateAccount: () => void;
 }
 
-export default function LandingPage({ onOpenDemo, onSignIn }: LandingPageProps) {
+export default function LandingPage({ onOpenDemo, onSignIn, onCreateAccount }: LandingPageProps) {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <header className="border-b border-cyan-500/10 bg-slate-950/80 backdrop-blur sticky top-0 z-20">
@@ -41,7 +42,7 @@ export default function LandingPage({ onOpenDemo, onSignIn }: LandingPageProps) 
             <button onClick={onOpenDemo} className="rounded-xl bg-cyan-500 px-6 py-3 font-semibold text-slate-950 hover:bg-cyan-400 flex items-center gap-2">
               Open Demo <ArrowRight className="w-4 h-4" />
             </button>
-            <button onClick={onSignIn} className="rounded-xl border border-slate-700 px-6 py-3 font-semibold text-slate-100 hover:bg-slate-900">
+            <button onClick={onCreateAccount} className="rounded-xl border border-slate-700 px-6 py-3 font-semibold text-slate-100 hover:bg-slate-900">
               Create an account
             </button>
           </div>

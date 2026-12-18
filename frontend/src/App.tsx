@@ -35,6 +35,7 @@ function App() {
     setNetworkId('demo');
     setActiveTab('overview');
     setConnectionStatus('disconnected');
+    setShowLanding(true);
   }, []);
 
   // Validate the stored token and load the current user.
@@ -142,6 +143,10 @@ function App() {
           setShowLanding(false);
           setAuthMode('login');
         }}
+        onCreateAccount={() => {
+          setShowLanding(false);
+          setAuthMode('register');
+        }}
       />
     );
   }
@@ -149,6 +154,7 @@ function App() {
   if (!token) {
     return (
       <LoginPage
+        initialMode={authMode}
         onAuthenticated={(newToken) => {
           setToken(newToken);
           setShowLanding(false);

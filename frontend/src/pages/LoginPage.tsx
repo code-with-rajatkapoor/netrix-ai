@@ -5,6 +5,7 @@ import { AUTH_TOKEN_KEY, authApi } from '../api/client';
 
 interface LoginPageProps {
   onAuthenticated: (token: string) => void;
+  initialMode?: 'login' | 'register';
 }
 
 function getErrorMessage(err: unknown): string {
@@ -20,8 +21,8 @@ function getErrorMessage(err: unknown): string {
   return 'Something went wrong. Please try again.';
 }
 
-export default function LoginPage({ onAuthenticated }: LoginPageProps) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+export default function LoginPage({ onAuthenticated, initialMode = 'login' }: LoginPageProps) {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
