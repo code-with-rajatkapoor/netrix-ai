@@ -13,6 +13,7 @@ interface LayoutProps {
   onTabChange: (tab: string) => void;
   user?: AuthUser | null;
   onLogout?: () => void;
+  onImport?: () => void;
 }
 
 export function Layout({
@@ -24,6 +25,7 @@ export function Layout({
   onTabChange,
   user,
   onLogout,
+  onImport,
 }: LayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isDark, setIsDark] = useState(true);
@@ -62,6 +64,7 @@ export function Layout({
           isDark={isDark}
           user={user}
           onLogout={onLogout}
+          onImport={onImport}
         />
 
         <main className="p-4 lg:p-6" role="main">

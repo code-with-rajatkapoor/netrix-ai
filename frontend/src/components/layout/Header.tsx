@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Moon, Loader2, LogOut, User as UserIcon } from 'lucide-react';
+import { Sun, Moon, Loader2, LogOut, User as UserIcon, Upload } from 'lucide-react';
 import { cn } from '../../utils/helpers';
 import type { AuthUser } from '../../types';
 
@@ -11,6 +11,7 @@ interface HeaderProps {
   isDark: boolean;
   user?: AuthUser | null;
   onLogout?: () => void;
+  onImport?: () => void;
 }
 
 export function Header({
@@ -21,6 +22,7 @@ export function Header({
   isDark,
   user,
   onLogout,
+  onImport,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-20 h-16 bg-card/80 backdrop-blur-sm border-b border-border">
@@ -35,6 +37,17 @@ export function Header({
         </div>
 
         <div className="flex items-center gap-3">
+          {onImport && (
+            <button
+              onClick={onImport}
+              className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm font-medium hover:bg-accent transition-colors"
+              title="Import a network from CSV or JSON"
+            >
+              <Upload size={16} />
+              <span className="hidden sm:inline">Import network</span>
+            </button>
+          )}
+
           {/* Connection Status */}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted text-sm">
             <span className={cn(

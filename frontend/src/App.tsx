@@ -11,6 +11,7 @@ import RiskAnalyticsPage from './pages/RiskAnalyticsPage';
 import AIIntelligencePage from './pages/AIIntelligencePage';
 import ReportsPage from './pages/ReportsPage';
 import SettingsPage from './pages/SettingsPage';
+import ImportNetworkModal from './components/ImportNetworkModal';
 import { AUTH_TOKEN_KEY, authApi, networkApi } from './api/client';
 import type { AuthUser, Network } from './types';
 
@@ -26,6 +27,7 @@ function App() {
   const [networkId, setNetworkId] = useState<string>('demo');
   const [isLoading, setIsLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connected' | 'connecting' | 'disconnected'>('connecting');
+  const [importOpen, setImportOpen] = useState(false);
 
   const handleLogout = useCallback(() => {
     localStorage.removeItem(AUTH_TOKEN_KEY);
@@ -96,6 +98,13 @@ function App() {
       setIsLoading(false);
     }
   }, [token, network]);
+
+  const handleNetworkImported = useCallback((imported: Network) => {
+    setNetwork(imported);
+    setNetworkId(imported.id);
+    setActiveTab('explorer');
+    setImportOpen(false);
+  }, []);
 
   // Load network after login.
   useEffect(() => {
@@ -206,9 +215,13 @@ function App() {
       connectionStatus={connectionStatus}
       user={user}
       onLogout={handleLogout}
+      onImport={() => setImportOpen(true)}
     >
       {renderPage()}
       <GuidedTour activeTab={activeTab} onTabChange={setActiveTab} />
+      {importOpen && (
+        <ImportNetworkModal onClose={() => setImportOpen(false)} onImported={handleNetworkImported} />
+      )}
     </Layout>
   );
 }
