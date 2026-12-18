@@ -83,7 +83,7 @@ export default function LandingPage({ onOpenDemo, onSignIn }: LandingPageProps) 
           {[
             'No fake numbers: every score comes from the real network data.',
             'Works on desktop and mobile.',
-            'Export a printable report for judges or stakeholders.',
+            'Export a printable report for stakeholders and management.',
             'One-click demo for instant exploration.',
           ].map((text) => (
             <div key={text} className="flex items-start gap-2 text-sm text-slate-300">
