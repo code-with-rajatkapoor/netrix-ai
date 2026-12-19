@@ -1,5 +1,6 @@
 import networkx as nx
 import numpy as np
+import math
 from typing import Dict, List, Optional, Any, Tuple
 from copy import deepcopy
 import logging
@@ -21,6 +22,22 @@ DEFAULT_RISK_WEIGHTS: Dict[str, float] = {
     "privilege": 0.15,
     "impact": 0.10,
 }
+
+DEFAULT_EDGE_WEIGHT = 1.0
+MIN_EDGE_WEIGHT = 0.1
+MAX_EDGE_WEIGHT = 10.0
+MAX_ALTERNATIVE_PATH_HOPS = 10
+
+
+def _safe_edge_weight(value: Any) -> float:
+    """Return a positive edge weight for Dijkstra. Bad values fall back to 1.0."""
+    try:
+        weight = float(value)
+    except (TypeError, ValueError):
+        return DEFAULT_EDGE_WEIGHT
+    if not math.isfinite(weight) or weight <= 0:
+        return DEFAULT_EDGE_WEIGHT
+    return min(MAX_EDGE_WEIGHT, max(MIN_EDGE_WEIGHT, weight))
 
 
 class GraphEngine:
@@ -64,7 +81,7 @@ class GraphEngine:
                     connection_type=edge.connection_type.value,
                     trust_level=edge.trust_level,
                     access_permissions=edge.access_permissions,
-                    weight=edge.weight,
+                    weight=_safe_edge_weight(edge.weight),
                     metadata=edge.metadata,
                 )
 
@@ -194,109 +211,156 @@ class GraphEngine:
     def find_attack_paths(
         self, request: AttackPathRequest
     ) -> AttackPathResponse:
-        """Find potential attack paths between entry and target nodes."""
-        if not self.graph:
-            return AttackPathResponse(
-                entry_node_id=request.entry_node_id,
-                target_node_id=request.target_node_id,
-            )
-
-        if request.entry_node_id not in self.graph or request.target_node_id not in self.graph:
-            return AttackPathResponse(
-                entry_node_id=request.entry_node_id,
-                target_node_id=request.target_node_id,
-            )
-
-        paths = []
+        """Find weighted attack paths between entry and target nodes."""
         assumptions = [
             "Paths represent theoretical connectivity based on network topology",
             "Edge weights represent simulated security assumptions (lower = more concerning)",
+            "The first path is the weighted shortest path found with Dijkstra's algorithm",
+            "Other paths are alternative routes, ordered by weighted cost",
             "Actual exploitability requires vulnerability validation",
             "Paths do not guarantee real-world attack success",
         ]
 
+        def empty_response(recommendation: str) -> AttackPathResponse:
+            return AttackPathResponse(
+                paths=[],
+                entry_node_id=request.entry_node_id,
+                target_node_id=request.target_node_id,
+                total_paths_found=0,
+                assumptions=assumptions,
+                defensive_recommendations=[recommendation],
+            )
+
+        if not self.graph:
+            return empty_response("No network graph is available for analysis")
+
+        if request.entry_node_id not in self.graph or request.target_node_id not in self.graph:
+            return empty_response("Entry or target node was not found in this network")
+
+        if request.entry_node_id == request.target_node_id:
+            return empty_response("Entry and target nodes must be different")
+
         try:
-            # Use undirected graph for attack path analysis (lateral movement can be bidirectional)
+            # Lateral movement can go both ways, so treat the graph as undirected.
             undirected_graph = self.graph.to_undirected()
-            
-            # Find k-shortest paths using simple paths on undirected graph
-            all_paths = list(nx.all_simple_paths(
+            for _u, _v, edge_data in undirected_graph.edges(data=True):
+                edge_data["weight"] = _safe_edge_weight(edge_data.get("weight", DEFAULT_EDGE_WEIGHT))
+
+            if not nx.has_path(undirected_graph, request.entry_node_id, request.target_node_id):
+                return empty_response("No path exists between entry and target nodes")
+
+            # Dijkstra gives the lowest total weighted cost.
+            shortest_path = nx.dijkstra_path(
                 undirected_graph,
                 source=request.entry_node_id,
                 target=request.target_node_id,
-                cutoff=10,  # Limit path length
-            ))
+                weight="weight",
+            )
+            shortest_cost = nx.dijkstra_path_length(
+                undirected_graph,
+                source=request.entry_node_id,
+                target=request.target_node_id,
+                weight="weight",
+            )
 
-            # Calculate path costs and sort
+            selected_paths: List[Tuple[List[str], str, str]] = [
+                (shortest_path, "weighted_shortest", "Weighted shortest path")
+            ]
+            seen_paths = {tuple(shortest_path)}
+
+            if request.max_paths > 1:
+                # Yen's algorithm yields simple paths from cheapest to most expensive.
+                candidates = nx.shortest_simple_paths(
+                    undirected_graph,
+                    source=request.entry_node_id,
+                    target=request.target_node_id,
+                    weight="weight",
+                )
+                examined = 0
+                for candidate in candidates:
+                    examined += 1
+                    if (
+                        tuple(candidate) not in seen_paths
+                        and len(candidate) - 1 <= MAX_ALTERNATIVE_PATH_HOPS
+                    ):
+                        seen_paths.add(tuple(candidate))
+                        selected_paths.append((candidate, "alternative", "Alternative path"))
+                    if len(selected_paths) >= request.max_paths or examined >= request.max_paths * 3:
+                        break
+
             path_data = []
-            for path in all_paths[:request.max_paths * 3]:  # Get more then filter
-                cost = 0
-                path_nodes = []
-                path_edges = []
+            for index, (path, path_type, label) in enumerate(selected_paths):
+                data = self._build_path_data(path, undirected_graph, path_type, label)
+                if index == 0:
+                    data["cost"] = round(shortest_cost, 4)
+                path_data.append(data)
 
-                for i in range(len(path) - 1):
-                    u, v = path[i], path[i + 1]
-                    # Check both directions for edge data
-                    edge_data = self.graph.get_edge_data(u, v) or self.graph.get_edge_data(v, u)
-                    if edge_data:
-                        # Handle both dict of attributes and dict of dicts (parallel edges)
-                        if isinstance(list(edge_data.values())[0], dict):
-                            edge_info = list(edge_data.values())[0]
-                        else:
-                            edge_info = edge_data
-                        cost += edge_info.get("weight", 1.0)
-                        path_edges.append({
-                            "source": u,
-                            "target": v,
-                            "connection_type": edge_info.get("connection_type", "network"),
-                            "trust_level": edge_info.get("trust_level", 50),
-                            "weight": edge_info.get("weight", 1.0),
-                        })
-
-                for node_id in path:
-                    node = self.node_map.get(node_id)
-                    if node:
-                        path_nodes.append({
-                            "id": node.id,
-                            "name": node.name,
-                            "type": node.node_type.value,
-                            "risk_score": node.risk_score,
-                            "risk_category": node.risk_category.value,
-                        })
-
-                path_data.append({
-                    "nodes": path_nodes,
-                    "edges": path_edges,
-                    "length": len(path) - 1,
-                    "cost": cost,
-                    "risk_score": sum(n.get("risk_score", 0) for n in path_nodes) / max(len(path_nodes), 1),
-                })
-
-            # Sort by cost (lower = more concerning) then by risk
-            path_data.sort(key=lambda p: (p["cost"], -p["risk_score"]))
-
-            # Take top paths
             paths = path_data[:request.max_paths]
-
-            # Generate defensive recommendations
             defensive_recommendations = self._generate_defensive_recommendations(paths)
 
+            return AttackPathResponse(
+                paths=paths,
+                entry_node_id=request.entry_node_id,
+                target_node_id=request.target_node_id,
+                total_paths_found=len(paths),
+                assumptions=assumptions,
+                defensive_recommendations=defensive_recommendations,
+            )
+
         except nx.NetworkXNoPath:
-            paths = []
-            defensive_recommendations = ["No path exists between entry and target nodes"]
+            return empty_response("No path exists between entry and target nodes")
+        except nx.NodeNotFound:
+            return empty_response("Entry or target node was not found in this network")
         except Exception as e:
             logger.error(f"Attack path calculation failed: {e}")
-            paths = []
-            defensive_recommendations = [f"Analysis error: {str(e)}"]
+            return empty_response(f"Analysis error: {str(e)}")
 
-        return AttackPathResponse(
-            paths=paths,
-            entry_node_id=request.entry_node_id,
-            target_node_id=request.target_node_id,
-            total_paths_found=len(paths),
-            assumptions=assumptions,
-            defensive_recommendations=defensive_recommendations,
-        )
+    def _build_path_data(
+        self,
+        path: List[str],
+        graph: nx.Graph,
+        path_type: str,
+        label: str,
+    ) -> Dict[str, Any]:
+        """Build one path result with edge weights and running cost."""
+        path_nodes = []
+        path_edges = []
+        total_cost = 0.0
+
+        for i in range(len(path) - 1):
+            u, v = path[i], path[i + 1]
+            edge_info = graph.get_edge_data(u, v) or {}
+            weight = _safe_edge_weight(edge_info.get("weight", DEFAULT_EDGE_WEIGHT))
+            total_cost += weight
+            path_edges.append({
+                "source": u,
+                "target": v,
+                "connection_type": edge_info.get("connection_type", "network"),
+                "trust_level": edge_info.get("trust_level", 50),
+                "weight": weight,
+                "cumulative_cost": round(total_cost, 4),
+            })
+
+        for node_id in path:
+            node = self.node_map.get(node_id)
+            if node:
+                path_nodes.append({
+                    "id": node.id,
+                    "name": node.name,
+                    "type": node.node_type.value,
+                    "risk_score": node.risk_score,
+                    "risk_category": node.risk_category.value,
+                })
+
+        return {
+            "nodes": path_nodes,
+            "edges": path_edges,
+            "length": len(path) - 1,
+            "cost": round(total_cost, 4),
+            "risk_score": sum(n.get("risk_score", 0) for n in path_nodes) / max(len(path_nodes), 1),
+            "path_type": path_type,
+            "label": label,
+        }
 
     def _generate_defensive_recommendations(self, paths: List[Dict]) -> List[str]:
         """Generate defensive recommendations based on attack paths."""

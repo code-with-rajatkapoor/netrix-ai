@@ -432,3 +432,122 @@ def test_production_requires_strong_secret_key():
     ok = Settings(environment="production", secret_key="x" * 40)
     assert len(ok.secret_key) == 40
     assert get_settings() is not None
+
+
+def _weighted_test_network():
+    from app.models.network import Edge, Network, Node, NodeType
+
+    nodes = [
+        Node(id=name, name=name, node_type=NodeType.SERVER)
+        for name in ("entry", "hop1", "hop2", "target", "island")
+    ]
+    edges = [
+        Edge(id="e1", source_id="entry", target_id="hop1", weight=1.0),
+        Edge(id="e2", source_id="hop1", target_id="hop2", weight=1.0),
+        Edge(id="e3", source_id="hop2", target_id="target", weight=1.0),
+        Edge(id="e4", source_id="entry", target_id="target", weight=8.0),
+    ]
+    return Network(id="weighted", name="Weighted", nodes=nodes, edges=edges)
+
+
+def test_attack_paths_dijkstra_picks_cheaper_longer_path(monkeypatch):
+    import networkx as nx
+
+    from app.models.network import AttackPathRequest
+    from app.services.graph_engine import GraphEngine
+
+    dijkstra_calls = []
+    original_dijkstra_path = nx.dijkstra_path
+
+    def spy_dijkstra_path(*args, **kwargs):
+        dijkstra_calls.append(kwargs)
+        return original_dijkstra_path(*args, **kwargs)
+
+    monkeypatch.setattr(nx, "dijkstra_path", spy_dijkstra_path)
+
+    engine = GraphEngine()
+    engine.build_graph(_weighted_test_network())
+    response = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="entry", target_node_id="target", max_paths=3)
+    )
+
+    assert dijkstra_calls, "dijkstra_path must run for attack path analysis"
+    assert response.total_paths_found == len(response.paths) == 2
+
+    shortest = response.paths[0]
+    assert [node["id"] for node in shortest["nodes"]] == ["entry", "hop1", "hop2", "target"]
+    assert shortest["length"] == 3
+    assert shortest["cost"] == pytest.approx(3.0)
+    assert shortest["path_type"] == "weighted_shortest"
+    assert shortest["label"] == "Weighted shortest path"
+    assert [edge["weight"] for edge in shortest["edges"]] == [1.0, 1.0, 1.0]
+    assert [edge["cumulative_cost"] for edge in shortest["edges"]] == [1.0, 2.0, 3.0]
+
+    direct = response.paths[1]
+    assert [node["id"] for node in direct["nodes"]] == ["entry", "target"]
+    assert direct["length"] == 1
+    assert direct["cost"] == pytest.approx(8.0)
+    assert direct["path_type"] == "alternative"
+    assert direct["label"] == "Alternative path"
+    assert direct["edges"][0]["weight"] == 8.0
+    assert direct["edges"][0]["cumulative_cost"] == 8.0
+
+    only_one = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="entry", target_node_id="target", max_paths=1)
+    )
+    assert len(only_one.paths) == 1
+    assert only_one.paths[0]["path_type"] == "weighted_shortest"
+
+
+def test_attack_paths_missing_and_invalid_weights_default_to_one():
+    from app.models.network import AttackPathRequest, Edge, Network, Node, NodeType
+    from app.services.graph_engine import GraphEngine
+
+    nodes = [Node(id=name, name=name, node_type=NodeType.SERVER) for name in ("a", "b", "c")]
+    edges = [
+        Edge(id="e1", source_id="a", target_id="b"),
+        Edge(id="e2", source_id="b", target_id="c", weight=2.0),
+    ]
+    engine = GraphEngine()
+    engine.build_graph(Network(id="defaults", name="Defaults", nodes=nodes, edges=edges))
+
+    assert engine.graph["a"]["b"]["weight"] == 1.0
+    response = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="a", target_node_id="c", max_paths=2)
+    )
+    shortest = response.paths[0]
+    assert shortest["cost"] == pytest.approx(3.0)
+    assert [edge["weight"] for edge in shortest["edges"]] == [1.0, 2.0]
+    assert [edge["cumulative_cost"] for edge in shortest["edges"]] == [1.0, 3.0]
+
+    # Bad values on the graph are also treated as 1.0.
+    engine.graph["a"]["b"]["weight"] = None
+    engine.graph["b"]["c"]["weight"] = -5
+    response = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="a", target_node_id="c", max_paths=2)
+    )
+    assert response.paths[0]["cost"] == pytest.approx(2.0)
+    assert [edge["weight"] for edge in response.paths[0]["edges"]] == [1.0, 1.0]
+
+
+def test_attack_paths_disconnected_and_unknown_nodes():
+    from app.models.network import AttackPathRequest
+    from app.services.graph_engine import GraphEngine
+
+    engine = GraphEngine()
+    engine.build_graph(_weighted_test_network())
+
+    disconnected = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="entry", target_node_id="island", max_paths=3)
+    )
+    assert disconnected.paths == []
+    assert disconnected.total_paths_found == 0
+    assert disconnected.assumptions
+    assert "No path exists" in disconnected.defensive_recommendations[0]
+
+    missing = engine.find_attack_paths(
+        AttackPathRequest(entry_node_id="entry", target_node_id="missing", max_paths=3)
+    )
+    assert missing.paths == []
+    assert missing.total_paths_found == 0
+    assert "not found" in missing.defensive_recommendations[0]
