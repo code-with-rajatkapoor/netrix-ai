@@ -6,10 +6,9 @@ all_simple_paths enumeration.
 """
 
 import networkx as nx
-import pytest
 
+from app.models.network import ConnectionType, Edge, Network, Node, NodeType
 from app.services.graph_engine import GraphEngine
-from app.models.network import Node, Edge, Network, NodeType, ConnectionType
 
 
 def make_test_network() -> Network:
@@ -132,9 +131,9 @@ def test_edge_weights_affect_path_selection():
 
 def test_api_attack_path_returns_dijkstra_paths(client):
     """Integration test: API /api/analysis/attack-path returns Dijkstra-ordered paths."""
+    from app.core.auth import get_password_hash
     from app.core.database import SessionLocal
     from app.models.database import User, UserRole
-    from app.core.auth import get_password_hash
 
     # Create an admin user directly in the database
     db = SessionLocal()

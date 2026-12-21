@@ -5,6 +5,11 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
+# New Gemini Interactions API (google-genai SDK). The legacy
+# google-generativeai SDK and models/gemini-2.5-flash are deprecated for new
+# users; models/gemini-3.5-flash-lite is the current default.
+from google import genai as _genai
+
 from app.core.config import get_settings
 from app.models.network import (
     AIExplainRequest,
@@ -14,11 +19,6 @@ from app.models.network import (
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
-
-# New Gemini Interactions API (google-genai SDK). The legacy
-# google-generativeai SDK and models/gemini-2.5-flash are deprecated for new
-# users; models/gemini-3.5-flash-lite is the current default.
-from google import genai as _genai
 
 MOCK_NOTICE = (
     "Built-in explanation. No AI model was called. Open Settings and add a Gemini API key for live AI output."
