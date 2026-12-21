@@ -199,7 +199,7 @@ function App() {
       case 'overview':
         return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} onTabChange={setActiveTab} />;
       case 'explorer':
-        return <NetworkExplorerPage networkId={networkId} network={network} />;
+        return <NetworkExplorerPage networkId={networkId} network={network} onTabChange={setActiveTab} />;
       case 'attack-path':
         return <AttackPathExplorerPage networkId={networkId} network={network} />;
       case 'simulator':
@@ -207,7 +207,7 @@ function App() {
       case 'analytics':
         return <RiskAnalyticsPage networkId={networkId} network={network} />;
       case 'ai':
-        return <AIIntelligencePage networkId={networkId} network={network} />;
+        return <AIIntelligencePage key={window.location.search} networkId={networkId} network={network} />;
       case 'reports':
         return <ReportsPage networkId={networkId} network={network} />;
       case 'settings':

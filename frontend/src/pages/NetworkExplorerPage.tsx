@@ -53,6 +53,7 @@ import 'reactflow/dist/style.css';
 interface NetworkExplorerProps {
   networkId: string;
   network: Network | null;
+  onTabChange?: (tab: string) => void;
 }
 
 const nodeTypes: NodeTypes = {
@@ -110,7 +111,7 @@ function buildBaseEdges(network: Network): Edge[] {
   });
 }
 
-export default function NetworkExplorerPage({ networkId: _networkId, network }: NetworkExplorerProps) {
+export default function NetworkExplorerPage({ networkId: _networkId, network, onTabChange }: NetworkExplorerProps) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -533,7 +534,8 @@ export default function NetworkExplorerPage({ networkId: _networkId, network }: 
                     className="w-full py-2 px-3 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors text-sm font-medium"
                     onClick={() => {
                       const url = `/ai?node_id=${selectedNode.id}&node_name=${encodeURIComponent(selectedNode.name)}`;
-                      window.location.href = url;
+                      window.history.pushState({}, document.title, url);
+                      onTabChange?.('ai');
                     }}
                   >
                     <Info className="w-4 h-4 mr-2 inline" />
