@@ -1,8 +1,12 @@
 from functools import lru_cache
+import logging
+import secrets
 from typing import List, Optional
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+logger = logging.getLogger(__name__)
 
 WEAK_SECRET_KEYS = {
     "",
@@ -60,17 +64,33 @@ class Settings(BaseSettings):
     ai_request_timeout: int = 30
 
     # Auth
-    secret_key: str = "change-me-in-production-use-strong-random-key"
+    secret_key: Optional[str] = None
     access_token_expire_minutes: int = 30
 
     @model_validator(mode="after")
     def validate_secret_key(self) -> "Settings":
+        key = (self.secret_key or "").strip()
+
         if self.environment.lower() == "production":
-            key = (self.secret_key or "").strip()
+            if not key:
+                raise ValueError(
+                    "SECRET_KEY environment variable is required in production. "
+                    "Set a strong random value of at least 32 characters."
+                )
             if len(key) < 32 or key in WEAK_SECRET_KEYS:
                 raise ValueError(
-                    "SECRET_KEY must be set to a strong value of at least 32 characters in production"
+                    "SECRET_KEY must be set to a strong value of at least 32 characters in production."
                 )
+        elif not key:
+            # Development: auto-generate a random key with a clear warning.
+            # This key is NOT persisted across restarts — never use in production.
+            generated = secrets.token_urlsafe(32)
+            object.__setattr__(self, "secret_key", generated)
+            logger.warning(
+                "SECRET_KEY not set. Auto-generating a random key for development only. "
+                "This key changes on every restart — set SECRET_KEY for production."
+            )
+
         return self
 
 

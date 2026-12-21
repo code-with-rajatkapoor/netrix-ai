@@ -551,3 +551,92 @@ def test_attack_paths_disconnected_and_unknown_nodes():
     assert missing.paths == []
     assert missing.total_paths_found == 0
     assert "not found" in missing.defensive_recommendations[0]
+
+
+def test_rate_limiting_on_login(client):
+    """Rate limiting: /api/auth/login returns 429 after exceeding attempts."""
+    # First 5 login attempts should succeed (or fail with 401, not 429)
+    for i in range(5):
+        resp = client.post(
+            "/api/auth/login",
+            data={"username": "nonexistent@example.com", "password": "wrongpass"},
+        )
+        assert resp.status_code != 429, f"Attempt {i+1} should not be rate-limited yet"
+
+    # 6th attempt should be rate-limited
+    resp = client.post(
+        "/api/auth/login",
+        data={"username": "nonexistent@example.com", "password": "wrongpass"},
+    )
+    assert resp.status_code == 429, f"Expected 429, got {resp.status_code}"
+    body = resp.json()
+    assert "retry_after_seconds" in body
+    assert resp.headers.get("retry-after") is not None
+
+
+def test_rate_limiting_on_ai_explain(client):
+    """Rate limiting: /api/ai/explain returns 429 after exceeding attempts."""
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    # First 30 requests should not be rate-limited
+    for i in range(30):
+        resp = client.post(
+            "/api/ai/explain",
+            json={"query": "hello", "network_id": "demo"},
+            headers=headers,
+        )
+        assert resp.status_code != 429, f"Attempt {i+1} should not be rate-limited yet"
+
+    # 31st should be rate-limited
+    resp = client.post(
+        "/api/ai/explain",
+        json={"query": "hello", "network_id": "demo"},
+        headers=headers,
+    )
+    assert resp.status_code == 429, f"Expected 429, got {resp.status_code}"
+
+
+def test_rate_limiting_on_reports_generate(client):
+    """Rate limiting: /api/reports/generate returns 429 after exceeding attempts."""
+    token = create_admin_and_login(client)
+    headers = auth_headers(token)
+
+    # First 10 requests should not be rate-limited
+    for i in range(10):
+        resp = client.post(
+            "/api/reports/generate",
+            params={"network_id": "demo"},
+            headers=headers,
+        )
+        assert resp.status_code != 429, f"Attempt {i+1} should not be rate-limited yet"
+
+    # 11th should be rate-limited
+    resp = client.post(
+        "/api/reports/generate",
+        params={"network_id": "demo"},
+        headers=headers,
+    )
+    assert resp.status_code == 429, f"Expected 429, got {resp.status_code}"
+
+
+def test_secret_key_production_requires_strong_key():
+    """SECRET_KEY must be strong in production; weak defaults must be rejected."""
+    from app.core.config import Settings
+
+    # Production with weak key should raise
+    with pytest.raises(ValueError):
+        Settings(secret_key="change-me-in-production-use-strong-random-key", environment="production")
+
+    # Production with missing key should raise
+    with pytest.raises(ValueError):
+        Settings(secret_key=None, environment="production")
+
+    # Production with strong key should pass
+    strong = Settings(secret_key="a" * 64, environment="production")
+    assert strong.secret_key == "a" * 64
+
+    # Development with missing key should auto-generate
+    dev = Settings(secret_key=None, environment="development")
+    assert dev.secret_key is not None
+    assert len(dev.secret_key) >= 32

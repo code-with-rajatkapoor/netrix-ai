@@ -17,7 +17,7 @@ Netrix AI is a cybersecurity risk analysis platform. It maps a network, scores e
 
 ## Architecture
 
-- Backend: FastAPI, SQLAlchemy, PostgreSQL, NetworkX, Alembic.
+- Backend: FastAPI, SQLAlchemy, SQLite (default) or PostgreSQL (via `DATABASE_URL`), NetworkX, Alembic.
 - Frontend: React, TypeScript, Vite, Tailwind CSS, React Flow, Recharts.
 - Deployed on Render from the `main` branch.
 
@@ -33,6 +33,9 @@ cp .env.example .env
 .venv/bin/alembic upgrade head
 .venv/bin/python -m app.main
 ```
+
+**Database:** Netrix AI defaults to **SQLite** (`./netrix_ai.db`) for local development and demos.  
+For production, set the `DATABASE_URL` environment variable to a PostgreSQL connection string (e.g. `postgresql+psycopg://user:pass@host:5432/dbname`). SQLAlchemy will use it automatically — no code changes needed.
 
 Frontend:
 

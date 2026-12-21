@@ -27,6 +27,17 @@ def clean_database():
             connection.execute(table.delete())
 
 
+@pytest.fixture(autouse=True)
+def clear_rate_limit_store():
+    """Clear the in-memory rate limit store before and after each test
+    to prevent 429 leakage between tests that hit rate-limited endpoints."""
+    from app.main import _rate_limit_store
+
+    _rate_limit_store.clear()
+    yield
+    _rate_limit_store.clear()
+
+
 @pytest.fixture
 def client():
     from fastapi.testclient import TestClient

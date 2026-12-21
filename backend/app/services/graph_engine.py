@@ -88,7 +88,20 @@ class GraphEngine:
         return self.graph
 
     def calculate_centrality(self) -> CentralityMetrics:
-        """Calculate all centrality metrics for the graph."""
+        """Calculate all centrality metrics for the graph.
+
+        Weight semantics:
+
+        - Degree centrality: unweighted (topology only).
+        - Betweenness centrality: weight treated as *distance* (lower weight = shorter path = higher centrality).
+        - Closeness centrality: weight treated as *distance* (lower weight = closer = higher centrality).
+        - Eigenvector centrality: weight treated as *connection strength* (higher weight = stronger link = higher centrality).
+
+        Note: betweenness and closeness invert the attack-path weight model (where lower weight = more
+        concerning), while eigenvector treats weight as strength directly. Eigenvector values are
+        informational only — they are stored in ``centrality_scores`` but are NOT used in the risk
+        scoring formula (which uses only degree, betweenness, and closeness for accessibility).
+        """
         if not self.graph or self.graph.number_of_nodes() == 0:
             return CentralityMetrics()
 
