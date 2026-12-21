@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
 import { cn } from '../../utils/helpers';
 import type { AuthUser } from '../../types';
+import { useTheme } from '../../hooks/useTheme';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -28,23 +29,7 @@ export function Layout({
   onImport,
 }: LayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isDark, setIsDark] = useState(true);
-
-  useEffect(() => {
-    const savedTheme = localStorage.getItem('theme');
-    if (savedTheme) {
-      setIsDark(savedTheme === 'dark');
-    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      setIsDark(true);
-    }
-    document.documentElement.classList.toggle('dark', isDark);
-  }, []);
-
-  const toggleTheme = () => {
-    setIsDark(!isDark);
-    localStorage.setItem('theme', isDark ? 'light' : 'dark');
-    document.documentElement.classList.toggle('dark', !isDark);
-  };
+  const { isDark, toggleTheme } = useTheme();
 
   return (
     <div className={cn('min-h-screen bg-background', isDark ? 'dark' : '')}>

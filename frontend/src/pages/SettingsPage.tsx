@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { cn } from '../utils/helpers';
+import { useTheme } from '../hooks/useTheme';
 import { settingsApi } from '../api/client';
 import type { AIProviderName, AISettings } from '../types';
 
@@ -37,7 +38,7 @@ function getErrorMessage(err: unknown): string {
 }
 
 export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
-  const [isDark, setIsDark] = useState(true);
+  const { isDark, toggleTheme } = useTheme();
   const [aiProvider, setAiProvider] = useState<AIProviderName>('mock');
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
@@ -72,11 +73,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
   }, []);
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme');
-    if (savedTheme) {
-      setIsDark(savedTheme === 'dark');
-    }
-
     let active = true;
     setIsLoading(true);
     settingsApi.getAI()
@@ -118,8 +114,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
       });
       applySettings(response.data);
       setGeminiApiKey('');
-      localStorage.setItem('theme', isDark ? 'dark' : 'light');
-      document.documentElement.classList.toggle('dark', isDark);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
@@ -205,7 +199,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                   <p className="text-sm text-muted-foreground">Use dark color scheme</p>
                 </div>
                 <button
-                  onClick={() => setIsDark(!isDark)}
+                  onClick={() => toggleTheme()}
                   className={cn(
                     'relative w-12 h-7 rounded-full transition-colors',
                     isDark ? 'bg-primary' : 'bg-muted'

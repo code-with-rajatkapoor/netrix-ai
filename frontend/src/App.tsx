@@ -197,7 +197,7 @@ function App() {
   const renderPage = () => {
     switch (activeTab) {
       case 'overview':
-        return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} />;
+        return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} onTabChange={setActiveTab} />;
       case 'explorer':
         return <NetworkExplorerPage networkId={networkId} network={network} />;
       case 'attack-path':
@@ -213,7 +213,7 @@ function App() {
       case 'settings':
         return <SettingsPage networkId={networkId} />;
       default:
-        return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} />;
+        return <OverviewPage networkId={networkId} onNetworkLoad={loadNetwork} onTabChange={setActiveTab} />;
     }
   };
 

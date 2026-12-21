@@ -63,7 +63,7 @@ export function GraphView({
         onPaneClick={onPaneClick}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView={false}
+        fitView={true}
         minZoom={0.15}
         maxZoom={2.2}
         zoomOnDoubleClick={false}

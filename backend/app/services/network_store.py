@@ -3,7 +3,7 @@ import logging
 import secrets
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from sqlalchemy.orm import Session
@@ -177,8 +177,8 @@ def save_network(
             name=network.name,
             description=network.description,
             is_demo=bool(network.is_demo if is_demo is None else is_demo),
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
         )
         db.add(existing)
         db.flush()
@@ -192,7 +192,7 @@ def save_network(
     existing.critical_risk_assets = network.critical_risk_assets
     existing.high_risk_assets = network.high_risk_assets
     existing.overall_risk_score = network.overall_risk_score
-    existing.updated_at = datetime.utcnow()
+    existing.updated_at = datetime.now(timezone.utc)
 
     # Replace nodes and edges for this network.
     db.query(EdgeORM).filter(EdgeORM.network_id == net_uuid).delete(synchronize_session=False)

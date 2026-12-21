@@ -69,7 +69,11 @@ export default function AIIntelligencePage({ networkId, network }: AIIntelligenc
     try {
       const response = await networkApi.aiExplain({
         query,
-        context: {},
+        context: {
+          networkId,
+          nodeCount: network?.nodes?.length ?? 0,
+          edgeCount: network?.edges?.length ?? 0,
+        },
         network_id: networkId,
       });
 

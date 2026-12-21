@@ -13,6 +13,7 @@ import {
   Check,
   Info,
   Zap,
+  X,
 } from 'lucide-react';
 import { networkApi } from '../api/client';
 import { cn, formatRiskScore, RISK_CATEGORY_LABELS, RISK_CATEGORY_BG, RISK_CATEGORY_TEXT, RISK_CATEGORY_COLORS } from '../utils/helpers';
@@ -51,14 +52,18 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
   const [simNodeTarget, setSimNodeTarget] = useState<string>('');
   const [simEdgeTarget, setSimEdgeTarget] = useState<string>('');
 
+  // In-app error banner state (replaces browser alert())
+  const [error, setError] = useState<string | null>(null);
+
   const availableNodes = network?.nodes || [];
   const entryOptions = availableNodes.map(n => ({ value: n.id, label: `${n.name} (${n.node_type})` }));
   const targetOptions = availableNodes.map(n => ({ value: n.id, label: `${n.name} (${n.node_type})` }));
 
   const runAnalysis = async () => {
+    setError(null);
     if (!entryNode || !targetNode) return;
     if (entryNode === targetNode) {
-      alert('Entry and target nodes must be different');
+      setError('Entry and target nodes must be different.');
       return;
     }
 
@@ -75,13 +80,14 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
       setRecommendations(response.data.defensive_recommendations);
     } catch (err) {
       console.error('Attack path analysis failed:', err);
-      alert('Failed to analyze attack paths');
+      setError('Failed to analyze attack paths. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   const runSimulation = async () => {
+    setError(null);
     if (simulationControls.length === 0) return;
     
     setIsSimulating(true);
@@ -90,23 +96,24 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
       setComparisonResult(response.data);
     } catch (err) {
       console.error('Simulation failed:', err);
-      alert('Failed to run simulation');
+      setError('Failed to run simulation. Please try again.');
     } finally {
       setIsSimulating(false);
     }
   };
 
   const addControl = (controlType: string, nodeId?: string, edgeId?: string) => {
+    setError(null);
     // For controls that need a target, require selection first
     const needsNodeTarget = ['isolate_node', 'reduce_permissions', 'strengthen_config'].includes(controlType);
     const needsEdgeTarget = ['restrict_connection', 'add_firewall'].includes(controlType);
     
     if (needsNodeTarget && !nodeId) {
-      alert(`Please select a node first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}"`);
+      setError(`Please select a target node first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}".`);
       return;
     }
     if (needsEdgeTarget && !edgeId) {
-      alert(`Please select an edge first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}"`);
+      setError(`Please select a target edge first for "${CONTROL_TYPES.find(c => c.value === controlType)?.label || controlType}".`);
       return;
     }
     
@@ -167,6 +174,22 @@ export default function AttackPathSimulatorPage({ networkId, network }: AttackPa
           </button>
         </nav>
       </div>
+
+      {error && (
+        <div className="flex items-center justify-between gap-2 px-4 py-2 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800" role="alert">
+          <span className="text-sm text-red-700 dark:text-red-300 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            {error}
+          </span>
+          <button
+            onClick={() => setError(null)}
+            className="p-1 text-red-500 hover:text-red-700 dark:hover:text-red-300 rounded hover:bg-red-100 dark:hover:bg-red-900/40"
+            aria-label="Dismiss error"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {activeTab === 'analyze' && (
         <div className="flex-1 flex flex-col overflow-hidden">

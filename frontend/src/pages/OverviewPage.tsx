@@ -107,7 +107,7 @@ function SkeletonCard({ style }: { style?: React.CSSProperties }) {
   );
 }
 
-export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: string; onNetworkLoad?: () => void }) {
+export default function OverviewPage({ networkId, onNetworkLoad, onTabChange }: { networkId: string; onNetworkLoad?: () => void; onTabChange?: (tab: string) => void }) {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -403,8 +403,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
               {mostCriticalNode && (
                 <button
                   onClick={() => {
-                    const url = `/explorer?node_id=${mostCriticalNode.id}`;
-                    window.location.href = url;
+                    onTabChange?.('explorer');
                   }}
                   className="px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors flex items-center gap-1.5"
                 >
@@ -745,8 +744,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
                     </div>
                     <button
                       onClick={() => {
-                        const url = `/simulator?entry=${path.nodes[0]?.id}&target=${path.nodes[path.nodes.length - 1]?.id}`;
-                        window.location.href = url;
+                        onTabChange?.('simulator');
                       }}
                       className="px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded hover:bg-primary/90 transition-colors flex items-center gap-1"
                     >
@@ -779,7 +777,7 @@ export default function OverviewPage({ networkId, onNetworkLoad }: { networkId: 
             <p className="text-lg">No attack paths calculated</p>
             <p className="text-sm mt-1">Run attack path analysis in the Simulator to see potential paths</p>
             <button
-              onClick={() => window.location.href = '/simulator'}
+              onClick={() => onTabChange?.('simulator')}
               className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors inline-flex items-center gap-2"
             >
               <Target className="w-4 h-4" />

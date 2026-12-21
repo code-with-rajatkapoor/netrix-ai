@@ -1,6 +1,6 @@
 import secrets
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -162,7 +162,7 @@ async def login(
             detail="Inactive user",
         )
 
-    user.last_login = datetime.utcnow()
+    user.last_login = datetime.now(timezone.utc)
     db.commit()
     return _issue_token(user)
 
@@ -190,7 +190,7 @@ async def demo_login(db: Session = Depends(get_db)):
         user.is_active = True
         user.role = UserRole.ANALYST
         user.full_name = user.full_name or "Demo Explorer"
-    user.last_login = datetime.utcnow()
+    user.last_login = datetime.now(timezone.utc)
     db.commit()
     db.refresh(user)
     return _issue_token(user)
