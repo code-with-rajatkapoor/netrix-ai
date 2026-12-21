@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from abc import ABC, abstractmethod
@@ -13,6 +14,11 @@ from app.models.network import (
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+# New Gemini Interactions API (google-genai SDK). The legacy
+# google-generativeai SDK and models/gemini-2.5-flash are deprecated for new
+# users; models/gemini-3.5-flash-lite is the current default.
+from google import genai as _genai
 
 MOCK_NOTICE = (
     "Built-in explanation. No AI model was called. Open Settings and add a Gemini API key for live AI output."
@@ -208,15 +214,17 @@ class MockAIProvider(AIProvider):
 
 
 class GeminiAIProvider(AIProvider):
-    """Google Gemini AI provider. Errors are surfaced to the caller."""
+    """Google Gemini AI provider using the Interactions API (google-genai SDK)."""
 
     def __init__(self, config: Optional[Dict[str, Any]] = None):
         cfg = config or {}
         self.api_key = (cfg.get("gemini_api_key") or settings.gemini_api_key or "").strip()
-        self.model_name = (cfg.get("gemini_model") or settings.gemini_model or "gemini-2.5-flash").strip()
-        self._client = None
+        self.model_name = (
+            cfg.get("gemini_model") or settings.gemini_model or "gemini-3.5-flash-lite"
+        ).strip()
+        self._client: Optional[_genai.Client] = None
 
-    async def _get_client(self):
+    async def _get_client(self) -> _genai.Client:
         if not self.api_key:
             raise AIProviderError(
                 "Gemini is selected, but no API key is set. Open Settings, paste a Google AI Studio key and save.",
@@ -224,15 +232,12 @@ class GeminiAIProvider(AIProvider):
             )
         if self._client is None:
             try:
-                import google.generativeai as genai
-
-                genai.configure(api_key=self.api_key)
-                self._client = genai.GenerativeModel(self.model_name)
+                self._client = _genai.Client(api_key=self.api_key)
             except Exception as exc:
                 detail = _sanitize_error(exc, self.api_key)
                 logger.error("Failed to initialize Gemini client: %s", detail)
                 raise AIProviderError(
-                    f"Gemini client could not start: {detail}. Check the server logs and the google-generativeai package.",
+                    f"Gemini client could not start: {detail}. Check the server logs and the google-genai package.",
                     status_code=502,
                 ) from exc
         return self._client
@@ -240,7 +245,12 @@ class GeminiAIProvider(AIProvider):
     async def _generate(self, prompt: str) -> str:
         client = await self._get_client()
         try:
-            response = await client.generate_content_async(prompt)
+            # Interactions API is sync; run in a thread to avoid blocking the event loop.
+            interaction = await asyncio.to_thread(
+                client.interactions.create,
+                model=self.model_name,
+                input=prompt,
+            )
         except Exception as exc:
             detail = _sanitize_error(exc, self.api_key)
             logger.error("Gemini API error (model=%s): %s", self.model_name, detail)
@@ -250,7 +260,7 @@ class GeminiAIProvider(AIProvider):
                 status_code=502,
             ) from exc
         try:
-            text = (response.text or "").strip()
+            text = (interaction.output_text or "").strip()
         except Exception:
             text = ""
         if not text:

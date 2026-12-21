@@ -28,6 +28,7 @@ LEGACY_GEMINI_MODELS = {
     "gemini-1.5-flash",
     "gemini-1.5-flash-latest",
     "gemini-1.5-pro",
+    "gemini-2.5-flash",   # deprecated for new users; upgraded to gemini-3.5-flash-lite
     "gemini-pro",
 }
 

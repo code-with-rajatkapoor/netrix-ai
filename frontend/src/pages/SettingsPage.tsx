@@ -40,7 +40,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
   const [isDark, setIsDark] = useState(true);
   const [aiProvider, setAiProvider] = useState<AIProviderName>('mock');
   const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
+  const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
   const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
   const [ollamaModel, setOllamaModel] = useState('llama3.2:3b');
   const [keyConfigured, setKeyConfigured] = useState(false);
@@ -295,7 +295,7 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
                       value={geminiModel}
                       disabled={aiDisabled}
                       onChange={e => setGeminiModel(e.target.value)}
-                      placeholder="gemini-2.5-flash"
+                      placeholder="gemini-3.5-flash-lite"
                       className="w-full px-4 py-2 bg-background border border-border rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent disabled:opacity-60"
                     />
                   </div>

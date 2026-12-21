@@ -162,13 +162,16 @@ def test_mock_ai_and_gemini_errors_are_visible(client, monkeypatch):
         headers=headers,
     )
     assert legacy.status_code == 200
-    assert legacy.json()["gemini_model"] == "gemini-2.5-flash"
+    assert legacy.json()["gemini_model"] == "gemini-3.5-flash-lite"
     assert "fake-key-1234567890" not in legacy.text
 
     # A failed provider call returns a 502 with a useful message and redacts the key.
-    class FailingClient:
-        async def generate_content_async(self, prompt):
+    class FailingInteraction:
+        def create(self, **kwargs):
             raise RuntimeError("API key not valid: fake-key-1234567890")
+
+    class FailingClient:
+        interactions = FailingInteraction()
 
     async def fake_get_client(self):
         return FailingClient()
