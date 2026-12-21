@@ -1,8 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import {
-  Sun,
-  Moon,
   Save,
   Check,
   AlertCircle,
@@ -14,7 +12,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { cn } from '../utils/helpers';
-import { useTheme } from '../hooks/useTheme';
 import { settingsApi } from '../api/client';
 import type { AIProviderName, AISettings } from '../types';
 
@@ -38,7 +35,6 @@ function getErrorMessage(err: unknown): string {
 }
 
 export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
-  const { isDark, toggleTheme } = useTheme();
   const [aiProvider, setAiProvider] = useState<AIProviderName>('mock');
   const [geminiApiKey, setGeminiApiKey] = useState('');
   const [geminiModel, setGeminiModel] = useState('gemini-3.5-flash-lite');
@@ -187,37 +183,6 @@ export default function SettingsPage({ networkId: _networkId }: SettingsProps) {
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="max-w-2xl mx-auto space-y-8">
-          <section>
-            <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-              <Sun className="w-5 h-5" />
-              Appearance
-            </h3>
-            <div className="bg-card border border-border rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">Dark Mode</p>
-                  <p className="text-sm text-muted-foreground">Use dark color scheme</p>
-                </div>
-                <button
-                  onClick={() => toggleTheme()}
-                  className={cn(
-                    'relative w-12 h-7 rounded-full transition-colors',
-                    isDark ? 'bg-primary' : 'bg-muted'
-                  )}
-                  role="switch"
-                  aria-checked={isDark}
-                >
-                  <span className={cn(
-                    'absolute top-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform',
-                    isDark ? 'translate-x-5' : 'translate-x-0.5'
-                  )}>
-                    {isDark ? <Moon className="w-4 h-4 mx-auto mt-1" /> : <Sun className="w-4 h-4 mx-auto mt-1" />}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </section>
-
           <section>
             <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
               <Zap className="w-5 h-5" />

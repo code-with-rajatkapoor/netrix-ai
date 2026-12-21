@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sun, Moon, Loader2, LogOut, User as UserIcon, Upload } from 'lucide-react';
+import { Loader2, LogOut, User as UserIcon, Upload } from 'lucide-react';
 import { cn } from '../../utils/helpers';
 import type { AuthUser } from '../../types';
 
@@ -7,8 +7,6 @@ interface HeaderProps {
   networkName?: string;
   isLoading?: boolean;
   connectionStatus: 'connected' | 'connecting' | 'disconnected';
-  onThemeToggle: () => void;
-  isDark: boolean;
   user?: AuthUser | null;
   onLogout?: () => void;
   onImport?: () => void;
@@ -18,8 +16,6 @@ export function Header({
   networkName,
   isLoading,
   connectionStatus,
-  onThemeToggle,
-  isDark,
   user,
   onLogout,
   onImport,
@@ -47,8 +43,6 @@ export function Header({
               <span className="hidden sm:inline">Import network</span>
             </button>
           )}
-
-          {/* Connection Status */}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-muted text-sm">
             <span className={cn(
               'w-2 h-2 rounded-full',
@@ -58,15 +52,6 @@ export function Header({
             )} />
             <span className="font-medium capitalize">{connectionStatus}</span>
           </div>
-
-          {/* Theme Toggle */}
-          <button
-            onClick={onThemeToggle}
-            className="p-2 rounded-lg hover:bg-accent transition-colors"
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-          >
-            {isDark ? <Sun size={20} /> : <Moon size={20} />}
-          </button>
 
           {/* User Info & Logout */}
           {user && (

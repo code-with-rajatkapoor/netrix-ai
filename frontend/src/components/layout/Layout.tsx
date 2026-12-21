@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Sidebar } from './Sidebar';
 import { Header } from './Header';
+import { cn } from '../../utils/helpers';
 import type { AuthUser } from '../../types';
-import { useTheme } from '../../hooks/useTheme';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -28,10 +28,9 @@ export function Layout({
   onImport,
 }: LayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const { isDark, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background dark">
       <Sidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -39,13 +38,11 @@ export function Layout({
         onTabChange={onTabChange}
       />
 
-      <div className={`transition-all duration-300 ${isSidebarOpen ? 'lg:ml-64' : 'lg:ml-0'}`}>
+      <div className={cn('transition-all duration-300', isSidebarOpen ? 'lg:ml-64' : 'lg:ml-0')}>
         <Header
           networkName={networkName}
           isLoading={isLoading}
           connectionStatus={connectionStatus}
-          onThemeToggle={toggleTheme}
-          isDark={isDark}
           user={user}
           onLogout={onLogout}
           onImport={onImport}
