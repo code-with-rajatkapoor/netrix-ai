@@ -12,9 +12,11 @@ from app.services.ai_engine import AIProviderError, get_ai_provider
 from app.services.settings_store import (
     DEFAULT_RISK_WEIGHTS,
     get_ai_config,
+    get_dark_mode,
     get_public_ai_settings,
     get_risk_weights,
     update_ai_settings,
+    update_dark_mode,
     update_risk_weights,
 )
 
@@ -142,3 +144,33 @@ async def reset_risk_weight_settings(
 
 def weights_to_dict(weights: Dict[str, float]) -> Dict[str, float]:
     return {key: float(weights[key]) for key in DEFAULT_RISK_WEIGHTS}
+
+
+# ---- Dark Mode Feature Flag ----
+
+class DarkModeResponse(BaseModel):
+    enabled: bool
+
+
+class DarkModeUpdate(BaseModel):
+    enabled: bool
+
+
+@router.get("/dark-mode", response_model=DarkModeResponse)
+async def get_dark_mode_setting(
+    current_user: User = Depends(get_current_active_user),
+    db: Session = Depends(get_db),
+):
+    """Return the dark mode feature flag status."""
+    return DarkModeResponse(enabled=get_dark_mode(db))
+
+
+@router.put("/dark-mode", response_model=DarkModeResponse)
+async def put_dark_mode_setting(
+    payload: DarkModeUpdate,
+    current_user: User = Depends(require_analyst),
+    db: Session = Depends(get_db),
+):
+    """Update the dark mode feature flag (admin or analyst)."""
+    enabled = update_dark_mode(db, payload.enabled)
+    return DarkModeResponse(enabled=enabled)

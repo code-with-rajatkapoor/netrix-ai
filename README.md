@@ -50,18 +50,68 @@ npm run dev
 
 Open <http://localhost:5173>. The frontend proxies API requests to the backend.
 
-## Run checks
+## Configuration
 
-Backend:
+### Environment Variables (Backend)
 
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `ENVIRONMENT` | `development` | `production` enforces strong SECRET_KEY |
+| `SECRET_KEY` | auto-generated (dev) | Required ≥32 chars in production; never commit |
+| `DATABASE_URL` | `sqlite:///./netrix_ai.db` | PostgreSQL connection string for production |
+| `AI_PROVIDER` | `mock` | `mock`, `gemini`, or `ollama` |
+| `GEMINI_API_KEY` | (empty) | Google AI Studio key — stored server-side only |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model via Interactions API |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Local Ollama (dev only) |
+| `CORS_ORIGIN_REGEX` | — | Production frontend domain regex |
+
+**Important:** `SECRET_KEY` is auto-generated per restart in development. In production (`ENVIRONMENT=production`), a strong random key (≥32 characters) must be set or the app refuses to start. Generate one with:
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+### Frontend Environment
+- `VITE_API_BASE_URL` — API base URL (defaults to `/api`, set to Render backend URL in production)
+
+---
+
+## Dark Mode / Theming
+
+Netrix AI supports light, dark, and system-preference themes. The user's choice is persisted to `localStorage` and synced to the backend via `PUT /api/settings/theme`.
+
+### Theme preferences
+| Value | Description |
+|-------|-------------|
+| `light` | Always use light theme |
+| `dark` | Always use dark theme |
+| `system` | Follow `prefers-color-scheme` media query |
+
+### Backend API
+- `GET /api/settings/theme` — Returns the current user's theme preference (`{ theme_preference: "light" \| "dark" \| "system" }`). Requires authentication.
+- `PUT /api/settings/theme` — Updates the theme preference. Body: `{ "theme_preference": "light" \| "dark" \| "system" }`. Requires authentication.
+
+### Frontend usage
+- `ThemeProvider` (React Context) wraps the app and manages theme state.
+- `useTheme()` hook exposes `theme`, `resolvedTheme`, `setTheme()`, `toggleTheme()`, `isDark`, and `isReady`.
+- `ThemeToggle` button in the header cycles through light → dark → system.
+- Design tokens use CSS variables (`--color-bg-primary`, `--color-bg-secondary`, `--color-text-primary`, etc.) defined in `src/index.css`.
+- The `dark` class is toggled on `<html>` for smooth CSS transitions.
+
+### Database migration
+Alembic migration `d5e8f2a3b1c4` adds `theme_preference` (VARCHAR(20), default `'system'`) to the `users` table.
+
+---
+
+## Testing
+
+### Backend
 ```bash
 cd backend
 pytest tests/ -q
 ruff check app/ tests/
 ```
 
-Frontend:
-
+### Frontend
 ```bash
 cd frontend
 npm run typecheck

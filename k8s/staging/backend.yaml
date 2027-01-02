@@ -1,0 +1,118 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: netrix-ai-staging
+  labels:
+    environment: staging
+    app: netrix-ai
+    component: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: backend
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: backend
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+    spec:
+      containers:
+        - name: backend
+          image: netrix-ai/backend:staging
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: ENVIRONMENT
+              valueFrom:
+                configMapKeyRef:
+                  name: netrix-ai-config
+                  key: ENVIRONMENT
+            - name: DEBUG
+              valueFrom:
+                configMapKeyRef:
+                  name: netrix-ai-config
+                  key: DEBUG
+            - name: DATABASE_URL
+              value: "postgresql://netrix:$(POSTGRES_PASSWORD)@postgres:5432/netrix_ai"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: netrix-ai-secrets
+                  key: POSTGRES_PASSWORD
+            - name: SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: netrix-ai-secrets
+                  key: SECRET_KEY
+            - name: AI_PROVIDER
+              valueFrom:
+                configMapKeyRef:
+                  name: netrix-ai-config
+                  key: AI_PROVIDER
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: netrix-ai-secrets
+                  key: GEMINI_API_KEY
+            - name: DARK_MODE_ENABLED
+              valueFrom:
+                configMapKeyRef:
+                  name: netrix-ai-config
+                  key: DARK_MODE_ENABLED
+            - name: CORS_ORIGIN_REGEX
+              valueFrom:
+                configMapKeyRef:
+                  name: netrix-ai-config
+                  key: CORS_ORIGIN_REGEX
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: netrix-ai-staging
+  labels:
+    environment: staging
+    app: netrix-ai
+    component: backend
+spec:
+  selector:
+    app: backend
+  ports:
+    - port: 8000
+      targetPort: 8000
+      name: http
+  type: ClusterIP

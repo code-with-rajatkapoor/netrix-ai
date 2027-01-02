@@ -12,6 +12,7 @@ from app.api.auth_routes import router as auth_router
 from app.api.routes import public_router as api_public_router
 from app.api.routes import router as api_router
 from app.api.settings_routes import router as settings_router
+from app.api.theme_routes import router as theme_router
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 
@@ -111,6 +112,7 @@ app.include_router(api_public_router, prefix="/api")
 app.include_router(api_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(settings_router, prefix="/api")
+app.include_router(theme_router, prefix="/api")
 
 
 @app.middleware("http")

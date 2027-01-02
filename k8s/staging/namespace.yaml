@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: netrix-ai-staging
+  labels:
+    environment: staging
+    app: netrix-ai

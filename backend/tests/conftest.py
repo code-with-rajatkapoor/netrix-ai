@@ -9,10 +9,11 @@ if "DATABASE_URL" not in os.environ:
     if os.path.exists(_TEST_DB_PATH):
         os.remove(_TEST_DB_PATH)
     os.environ["DATABASE_URL"] = f"sqlite:///{_TEST_DB_PATH}"
-os.environ.setdefault("SECRET_KEY", "test-secret-key-for-ci-0123456789abcdef")
-os.environ.setdefault("AI_PROVIDER", "mock")
-os.environ.setdefault("ENVIRONMENT", "development")
-os.environ.setdefault("DEBUG", "false")
+os.environ["SECRET_KEY"] = "test-secret-key-for-ci-0123456789abcdef"
+os.environ["AI_PROVIDER"] = "mock"
+os.environ["ENVIRONMENT"] = "development"
+os.environ["DEBUG"] = "false"
+os.environ["DARK_MODE_ENABLED"] = "true"
 
 
 @pytest.fixture(autouse=True)

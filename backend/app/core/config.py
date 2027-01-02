@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     max_paths_returned: int = 10
     ai_request_timeout: int = 30
 
+    # Feature Flags
+    dark_mode_enabled: bool = False
+
     # Auth
     secret_key: Optional[str] = None
     access_token_expire_minutes: int = 30

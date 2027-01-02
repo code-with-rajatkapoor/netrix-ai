@@ -110,6 +110,7 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     last_login = Column(DateTime, nullable=True)
+    theme_preference = Column(String(20), default="system", nullable=False)
 
     networks = relationship("Network", back_populates="owner", cascade="all, delete-orphan")
 

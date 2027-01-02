@@ -1,0 +1,41 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: netrix-ai-ingress
+  namespace: netrix-ai-staging
+  labels:
+    environment: staging
+    app: netrix-ai
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "https://frontend-staging.example.com"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - frontend-staging.example.com
+        - backend-staging.example.com
+      secretName: netrix-ai-tls
+  rules:
+    - host: frontend-staging.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+    - host: backend-staging.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: backend
+                port:
+                  number: 8000

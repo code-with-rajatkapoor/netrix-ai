@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: netrix-ai-config
+  namespace: netrix-ai-staging
+  labels:
+    environment: staging
+    app: netrix-ai
+data:
+  # Application
+  ENVIRONMENT: "staging"
+  DEBUG: "false"
+  
+  # AI Provider
+  AI_PROVIDER: "mock"
+  
+  # Feature Flags
+  DARK_MODE_ENABLED: "true"
+  
+  # CORS
+  CORS_ORIGIN_REGEX: "^https://netrix-ai-frontend-staging[a-z0-9-]*\\.example\\.com$"

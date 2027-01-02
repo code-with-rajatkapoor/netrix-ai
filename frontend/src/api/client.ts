@@ -15,6 +15,9 @@ import type {
   AuthUser,
   AISettings,
   AISettingsUpdate,
+  ThemePreference,
+  DarkModeResponse,
+  DarkModeUpdate,
 } from '../types';
 
 export const AUTH_TOKEN_KEY = 'netrix_token';
@@ -97,6 +100,16 @@ export const settingsApi = {
     api.put<Record<string, number>>('/settings/risk-weights', weights),
 
   resetRiskWeights: () => api.post<Record<string, number>>('/settings/risk-weights/reset'),
+
+  getTheme: () => api.get<{ theme_preference: ThemePreference }>('/settings/theme'),
+
+  updateTheme: (payload: { theme_preference: ThemePreference }) =>
+    api.put<{ theme_preference: ThemePreference }>('/settings/theme', payload),
+
+  getDarkMode: () => api.get<DarkModeResponse>('/settings/dark-mode'),
+
+  updateDarkMode: (payload: DarkModeUpdate) =>
+    api.put<DarkModeResponse>('/settings/dark-mode', payload),
 };
 
 export const networkApi = {

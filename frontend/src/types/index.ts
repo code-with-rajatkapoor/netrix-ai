@@ -225,6 +225,8 @@ export interface ReportResponse {
 
 export type UserRole = 'admin' | 'analyst' | 'viewer';
 
+export type ThemePreference = 'light' | 'dark' | 'system';
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -251,4 +253,12 @@ export interface AISettingsUpdate {
   ollama_base_url?: string;
   ollama_model?: string;
   clear_gemini_api_key?: boolean;
+}
+
+export interface DarkModeResponse {
+  enabled: boolean;
+}
+
+export interface DarkModeUpdate {
+  enabled: boolean;
 }

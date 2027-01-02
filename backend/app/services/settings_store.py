@@ -11,6 +11,7 @@ settings = get_settings()
 
 AI_SETTINGS_KEY = "ai"
 RISK_SETTINGS_KEY = "risk_weights"
+DARK_MODE_SETTINGS_KEY = "dark_mode"
 ALLOWED_AI_PROVIDERS = {"mock", "gemini", "ollama"}
 
 DEFAULT_RISK_WEIGHTS: Dict[str, float] = {
@@ -179,3 +180,23 @@ def update_risk_weights(db: Session, weights: Dict[str, Any]) -> Dict[str, float
         row.value = cleaned
     db.commit()
     return cleaned
+
+
+def get_dark_mode(db: Session) -> bool:
+    """Return the effective dark mode feature flag (stored overrides env)."""
+    row = _get_row(db, DARK_MODE_SETTINGS_KEY)
+    if row is not None and isinstance(row.value, dict) and "enabled" in row.value:
+        return bool(row.value["enabled"])
+    return settings.dark_mode_enabled
+
+
+def update_dark_mode(db: Session, enabled: bool) -> bool:
+    """Persist the dark mode feature flag."""
+    row = _get_row(db, DARK_MODE_SETTINGS_KEY)
+    if row is None:
+        row = AppSetting(key=DARK_MODE_SETTINGS_KEY, value={"enabled": enabled})
+        db.add(row)
+    else:
+        row.value = {"enabled": enabled}
+    db.commit()
+    return enabled

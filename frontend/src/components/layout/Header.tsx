@@ -1,6 +1,7 @@
 import React from 'react';
 import { Loader2, LogOut, User as UserIcon, Upload } from 'lucide-react';
 import { cn } from '../../utils/helpers';
+import { ThemeToggle } from './ThemeToggle';
 import type { AuthUser } from '../../types';
 
 interface HeaderProps {
@@ -33,6 +34,7 @@ export function Header({
         </div>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           {onImport && (
             <button
               onClick={onImport}
