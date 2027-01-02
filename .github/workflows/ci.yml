@@ -47,12 +47,12 @@ jobs:
       - name: Run migrations
         working-directory: ./backend
         env:
-          DATABASE_URL: postgresql://netrix:***@localhost:5432/netrix_ai
+          DATABASE_URL: postgresql://netrix:netrix_password@localhost:5432/netrix_ai
         run: alembic upgrade head
       - name: Run backend tests
         working-directory: ./backend
         env:
-          DATABASE_URL: postgresql://netrix:***@localhost:5432/netrix_ai
+          DATABASE_URL: postgresql://netrix:netrix_password@localhost:5432/netrix_ai
           SECRET_KEY: test-secret-key-for-ci
           AI_PROVIDER: mock
         run: python -m pytest tests/ -v --tb=short
